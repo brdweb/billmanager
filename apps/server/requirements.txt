@@ -22,7 +22,7 @@ APScheduler==3.11.3
 requests>=2.34.2
 authlib>=1.9.9
 webauthn>=3.0.1
-PyYAML>=6.0.3
+PyYAML>=6.0.4
 
 # Testing
 pytest>=9.2.0
