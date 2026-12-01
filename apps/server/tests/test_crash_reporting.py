@@ -6,6 +6,7 @@ from pathlib import Path
 from flask import Flask, request
 import pytest
 import sentry_sdk
+from sentry_sdk import logger as sentry_logger
 from sentry_sdk.envelope import Envelope, Item, PayloadRef
 from sentry_sdk.transport import HttpTransport
 
@@ -103,16 +104,26 @@ def test_manual_exception_and_exception_chain_are_scrubbed(envelopes):
 
 def test_messages_traces_metrics_logs_and_sessions_are_disabled(envelopes):
     sentry_sdk.capture_message(_CANARY)
-    with sentry_sdk.start_transaction(name=_CANARY):
+    with sentry_sdk.start_span(name=_CANARY):
         pass
+    sentry_logger.info(_CANARY)
+    sentry_sdk.metrics.count(_CANARY, 1, attributes={"payee": _CANARY})
     sentry_sdk.start_session()
     sentry_sdk.end_session()
+    sentry_sdk.flush()
     assert not envelopes
     options = sentry_sdk.get_client().options
     assert set(sentry_sdk.get_client().integrations) == {"flask"}
-    for setting in ("send_default_pii", "include_local_variables", "include_source_context", "enable_logs", "enable_metrics", "auto_session_tracking", "send_client_reports"):
-        assert options[setting] is False
-    assert options["max_request_body_size"] == "never"
+    collection = options["data_collection"]
+    assert collection["user_info"] is False
+    assert collection["stack_frame_variables"] is False
+    assert collection["frame_context_lines"] == 0
+    assert collection["http_bodies"] == []
+    for fields in (collection["cookies"], collection["http_headers"]["request"], collection["url_query_params"]):
+        assert fields == {"mode": "allowlist", "terms": []}
+    assert options["auto_session_tracking"] is False
+    assert options["send_client_reports"] is False
+    assert options["traces_sample_rate"] is None
     assert options["trace_propagation_targets"] == []
 
 
