@@ -100,6 +100,15 @@ TELEMETRY_DEDUPE_MINUTES=10
 TELEMETRY_SUBMISSION_RETENTION_DAYS=400
 ```
 
+If an enabled receiver answers a sender with HTTP 503 and
+`Telemetry receiver authentication is not configured`, check the ingestion
+mode. For a private fleet, provision the shared ingestion key on the receiver
+and its senders. To accept reports from consenting public installations, set
+`TELEMETRY_INGEST_REQUIRE_AUTH=false` on the receiver and recreate its
+container. Statistics still require operator credentials. Check for a new
+submission after the next scheduled report. A receiver cannot backfill reports
+it previously rejected.
+
 The built-in limiter is thread-safe and memory-bounded, but intentionally
 process-local. For a receiver with multiple web workers, enforce the global
 request limit at the existing Cloudflare or Traefik edge. This avoids adding a

@@ -10,16 +10,11 @@ A **secure multi-user** web application for tracking recurring expenses and inco
 
 ---
 
-## 🎉 What's New in v4.13.7
+## 🎉 What's New in v4.13.8
 
-**iOS App Sign-In and Updates** — The server now returns Apple sign-ins started in the iOS app to the app, and server and web dependencies are updated.
-
-### Highlights
-
-- **Sign in with Apple from the iOS app** — Apple answers a sign-in with a form POST to `/auth/callback`. For sign-ins the iOS app started, the server now forwards that answer to `/auth/callback/complete`, the address the app's sign-in sheet waits on. Web and Android callbacks are unchanged. The matching app change ships in the next iOS build.
-- **Dependencies** — Server: Gunicorn 27.0.1, Stripe SDK 17.0.0, psycopg 3.3.9, sentry-sdk 2.75.0, resend 2.53.2. Web: i18next 27 and react-i18next 18, Mantine 9.8.0, Vite 8.3.8 and other patch/minor updates. Container: Node 24.22.3.
-- **No migration** — This release adds no database schema migration and needs no new configuration.
-- **Mobile delivery** — This release publishes the server/web container. Native mobile changes require a separate signed build and store release; these notes do not confirm store approval or public availability.
+This web/server release updates the Stripe SDK, optional server crash reporting,
+and web dependencies. Operators can diagnose HTTP 503 responses from the
+telemetry receiver using the [telemetry guide](TELEMETRY.md#for-telemetry-receiver-operators).
 
 ---
 
