@@ -50,6 +50,14 @@ export interface ReleaseNote {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '4.13.8',
+    date: '2026-12-04',
+    title: 'Web and server updates',
+    sections: [{ heading: 'Updates', items: [
+      'Updated web dependencies, Stripe payment processing libraries, and optional server crash reporting.',
+    ] }],
+  },
+  {
     version: '4.13.7',
     date: '2026-11-15',
     title: 'iOS App Sign-In and Updates',
