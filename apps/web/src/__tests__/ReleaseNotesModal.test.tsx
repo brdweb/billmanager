@@ -11,7 +11,7 @@ it.each(['America/New_York', 'Pacific/Honolulu'])('preserves the release calenda
   vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (this: Date, locales, options) {
     return formatDate.call(this, locales, { timeZone, ...options });
   });
-  render(<MantineProvider><ReleaseNotesModal opened onClose={() => undefined} /></MantineProvider>);
+  render(<MantineProvider><ReleaseNotesModal opened initialVersion="4.13.7" onClose={() => undefined} /></MantineProvider>);
   expect(screen.getByText('November 15, 2026')).toBeVisible();
   expect(screen.queryByText('November 14, 2026')).not.toBeInTheDocument();
 });
