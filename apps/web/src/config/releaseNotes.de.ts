@@ -2,6 +2,14 @@ import type { ReleaseNote } from './releaseNotes';
 
 export const germanReleaseNotes: ReleaseNote[] = [
   {
+    version: '4.13.8',
+    date: '2026-12-04',
+    title: 'Aktualisierungen für Web und Server',
+    sections: [{ heading: 'Aktualisierungen', items: [
+      'Die Web-Abhängigkeiten, die Bibliotheken für Stripe-Zahlungen und die optionale Absturzberichterstattung des Servers wurden aktualisiert.',
+    ] }],
+  },
+  {
     version: '4.13.7',
     date: '2026-11-15',
     title: 'Anmeldung in der iOS-App und Aktualisierungen',
