@@ -10,11 +10,12 @@ A **secure multi-user** web application for tracking recurring expenses and inco
 
 ---
 
-## 🎉 What's New in v4.13.8
+## 🎉 What's New in v4.13.9
 
-This web/server release updates the Stripe SDK, optional server crash reporting,
-and web dependencies. Operators can diagnose HTTP 503 responses from the
-telemetry receiver using the [telemetry guide](TELEMETRY.md#for-telemetry-receiver-operators).
+This web/server release fixes a server error when adding a passkey to an
+account that already has one, patches a security advisory in a server
+dependency, and updates server and web dependencies. See the
+[v4.13.9 release notes](docs/release-notes/v4.13.9.md).
 
 ---
 

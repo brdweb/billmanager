@@ -2,6 +2,19 @@ import type { ReleaseNote } from './releaseNotes';
 
 export const germanReleaseNotes: ReleaseNote[] = [
   {
+    version: '4.13.9',
+    date: '2026-12-08',
+    title: 'Passkey-Korrektur und Sicherheitsupdates',
+    sections: [
+      { heading: 'Fehlerbehebungen', items: [
+        'Das Hinzufügen eines Passkeys schlägt nicht mehr mit einem Serverfehler fehl, wenn Ihr Konto bereits einen Passkey hat.',
+      ] },
+      { heading: 'Sicherheit', items: [
+        'Server- und Web-Abhängigkeiten wurden aktualisiert, darunter eine gepatchte Bibliothek für Dateisperren und die neueste Authlib-Version.',
+      ] },
+    ],
+  },
+  {
     version: '4.13.8',
     date: '2026-12-04',
     title: 'Aktualisierungen für Web und Server',
