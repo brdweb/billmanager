@@ -50,6 +50,19 @@ export interface ReleaseNote {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '4.13.9',
+    date: '2026-12-08',
+    title: 'Passkey fix and security updates',
+    sections: [
+      { heading: 'Bug Fixes', items: [
+        'Adding a passkey no longer fails with a server error when your account already has one.',
+      ] },
+      { heading: 'Security', items: [
+        'Updated server and web dependencies, including a patched file-locking library and the latest Authlib.',
+      ] },
+    ],
+  },
+  {
     version: '4.13.8',
     date: '2026-12-04',
     title: 'Web and server updates',
