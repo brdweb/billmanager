@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 import app as server
 import config
-from models import db, User, UserInvite, Database, BillShare, SecurityConfirmation, Subscription, TwoFAConfig
+from models import db, User, UserInvite, Database, BillShare, SecurityConfirmation, Subscription, TwoFAConfig, WebAuthnCredential
 from services import telemetry_receiver as receiver
 
 
@@ -121,6 +121,16 @@ def test_passkey_enrollment_requires_fresh_confirmation(client, db_session, admi
     assert client.post(route, headers=admin_auth_headers).status_code == 428
     assert client.post(route, headers=proof(client, admin_auth_headers, 'passkey_add')).status_code == 200
 
+
+def test_passkey_enrollment_excludes_existing_passkey_with_stored_transports(client, db_session, admin_user, admin_auth_headers, monkeypatch):
+    monkeypatch.setattr(server, 'ENABLE_PASSKEYS', True)
+    db_session.add(WebAuthnCredential(user_id=admin_user.id, credential_id='ZXhpc3RpbmctcGFzc2tleQ',
+                                      public_key='cHVibGljLWtleQ', transports='["internal", "hybrid", "not-a-transport"]'))
+    db_session.commit()
+    response = client.post('/api/v2/auth/2fa/setup/passkey/options', headers=proof(client, admin_auth_headers, 'passkey_add'))
+    assert response.status_code == 200, response.json
+    excluded = response.json['data']['options']['excludeCredentials']
+    assert excluded == [{'id': 'ZXhpc3RpbmctcGFzc2tleQ', 'type': 'public-key', 'transports': ['internal', 'hybrid']}]
 
 def test_oidc_deletion_requires_independent_email_proof(client, db_session, admin_user, admin_auth_headers, monkeypatch):
     admin_user.password_hash = None

@@ -7476,6 +7476,27 @@ def twofa_get_recovery_codes():
     return jsonify({"success": True, "data": {"recovery_codes": codes}})
 
 
+def _webauthn_credential_descriptor(credential):
+    """Build a WebAuthn descriptor for a stored credential.
+
+    Stored transports are plain strings; py_webauthn needs AuthenticatorTransport
+    values, and unknown strings are dropped.
+    """
+    import base64
+    from webauthn.helpers.structs import AuthenticatorTransport, PublicKeyCredentialDescriptor
+
+    raw_transports = json.loads(credential.transports) if credential.transports else []
+    valid_transport_values = {t.value for t in AuthenticatorTransport}
+    return PublicKeyCredentialDescriptor(
+        id=base64.urlsafe_b64decode(credential.credential_id + "=="),
+        transports=[
+            AuthenticatorTransport(transport)
+            for transport in raw_transports
+            if transport in valid_transport_values
+        ],
+    )
+
+
 @api_v2_bp.route("/auth/2fa/setup/passkey/options", methods=["POST"])
 @jwt_required
 def twofa_passkey_registration_options():
@@ -7491,22 +7512,13 @@ def twofa_passkey_registration_options():
         AuthenticatorSelectionCriteria,
         ResidentKeyRequirement,
         UserVerificationRequirement,
-        PublicKeyCredentialDescriptor,
     )
-    import base64
 
     user = db.session.get(User, g.jwt_user_id)
 
     # Get existing credentials to exclude
     existing_creds = WebAuthnCredential.query.filter_by(user_id=g.jwt_user_id).all()
-    exclude_creds = []
-    for c in existing_creds:
-        exclude_creds.append(
-            PublicKeyCredentialDescriptor(
-                id=base64.urlsafe_b64decode(c.credential_id + "=="),
-                transports=json.loads(c.transports) if c.transports else [],
-            )
-        )
+    exclude_creds = [_webauthn_credential_descriptor(c) for c in existing_creds]
 
     options = generate_registration_options(
         rp_id=WEBAUTHN_RP_ID,
@@ -8006,12 +8018,7 @@ def twofa_passkey_auth_options():
         return jsonify({"success": False, "error": "Passkeys are not enabled"}), 400
 
     from webauthn import generate_authentication_options, options_to_json
-    from webauthn.helpers.structs import (
-        AuthenticatorTransport,
-        PublicKeyCredentialDescriptor,
-        UserVerificationRequirement,
-    )
-    import base64
+    from webauthn.helpers.structs import UserVerificationRequirement
 
     data = request.get_json(force=True, silent=True) or {}
     session_token = data.get("session_token")
@@ -8029,22 +8036,7 @@ def twofa_passkey_auth_options():
     if not creds:
         return jsonify({"success": False, "error": "No passkeys registered"}), 400
 
-    allow_creds = []
-    for c in creds:
-        raw_transports = json.loads(c.transports) if c.transports else []
-        valid_transport_values = {t.value for t in AuthenticatorTransport}
-        normalized_transports = [
-            AuthenticatorTransport(transport)
-            for transport in raw_transports
-            if transport in valid_transport_values
-        ]
-
-        allow_creds.append(
-            PublicKeyCredentialDescriptor(
-                id=base64.urlsafe_b64decode(c.credential_id + "=="),
-                transports=normalized_transports,
-            )
-        )
+    allow_creds = [_webauthn_credential_descriptor(c) for c in creds]
 
     options = generate_authentication_options(
         rp_id=WEBAUTHN_RP_ID,
