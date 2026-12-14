@@ -1,5 +1,5 @@
 # Stage 1: Build the React frontend
-FROM node:24.23.0-slim AS frontend-builder
+FROM node:24.24.0-slim AS frontend-builder
 
 WORKDIR /app/apps/web
 
