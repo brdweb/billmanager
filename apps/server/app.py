@@ -10527,6 +10527,9 @@ def create_app():
         db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
     app.config["SQLALCHEMY_DATABASE_URI"] = db_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+    # Check pooled connections before use so a PostgreSQL restart does not
+    # hand a dead connection to the next request (HTTP 500 AdminShutdown).
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
 
     # CORS Configuration with sensible defaults
     # Priority: ALLOWED_ORIGINS env var > APP_URL > localhost (development)
