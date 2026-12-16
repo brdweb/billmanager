@@ -1967,6 +1967,28 @@ export interface components {
                 has_subscription: boolean;
                 /** @description Account owner has a provider customer and configured customer portal access. Local subscription entitlements alone do not imply management availability. No provider identifiers exposed. */
                 can_manage_subscription: boolean;
+                /**
+                 * @description Source of the subscription that describes the account. An entitling App Store or Google Play subscription takes precedence over an unpaid Stripe row.
+                 * @enum {string|null}
+                 */
+                provider?: "stripe" | "app_store" | "google_play" | null;
+                /**
+                 * @description Where the subscriber manages or cancels the subscription.
+                 * @enum {string|null}
+                 */
+                manage_via?: "web" | "app_store" | "google_play" | null;
+                /** @description More than one paid source currently grants Pro. */
+                duplicate_subscriptions?: boolean;
+                /**
+                 * Format: uuid
+                 * @description Account owner's token for App Store appAccountToken and Google Play obfuscatedAccountId. Null for sub-users and self-hosted servers.
+                 */
+                store_account_token?: string | null;
+                /**
+                 * @description Present when a store subscription describes the account.
+                 * @enum {string}
+                 */
+                store_environment?: "production" | "sandbox";
             } & {
                 [key: string]: unknown;
             };
@@ -5005,6 +5027,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description An App Store or Google Play subscription already grants Pro (`code` `subscription_active_elsewhere`); checkout would bill the account twice. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     createBillingPortal: {

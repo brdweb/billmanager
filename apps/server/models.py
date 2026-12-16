@@ -87,6 +87,9 @@ class User(db.Model):
 
     # Trial tracking
     trial_ends_at = db.Column(db.DateTime, nullable=True)
+    # Random UUID passed to the App Store (appAccountToken) and Google Play
+    # (obfuscatedAccountId) so store purchases bind to exactly one account.
+    store_account_token = db.Column(db.String(36), unique=True, nullable=True)
 
     # Telemetry consent (for existing users opt-out notification)
     telemetry_notice_shown_at = db.Column(db.DateTime, nullable=True)
@@ -530,6 +533,75 @@ class Subscription(db.Model):
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         period_end = self.current_period_end.replace(tzinfo=None) if self.current_period_end.tzinfo else self.current_period_end
         return now < period_end
+
+
+STORE_PROVIDERS = ('app_store', 'google_play')
+# Store states that grant access while the paid period (or grace period) lasts.
+STORE_ENTITLED_STATUSES = frozenset({'active', 'in_grace_period'})
+
+
+def _naive_utc(value):
+    if value is None:
+        return None
+    if value.tzinfo:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
+class StoreSubscription(db.Model):
+    """An App Store or Google Play subscription, verified server-side.
+
+    store_key is Apple's originalTransactionId or Google's latest purchase
+    token. Status is always refreshed from the store's server API, never
+    taken from the client.
+    """
+    __tablename__ = 'store_subscriptions'
+    __table_args__ = (
+        db.UniqueConstraint('provider', 'store_key', name='uq_store_subscriptions_provider_key'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True
+    )
+    provider = db.Column(db.String(20), nullable=False)  # app_store, google_play
+    store_key = db.Column(db.Text, nullable=False)
+    product_id = db.Column(db.String(255), nullable=False)
+    tier = db.Column(db.String(20), nullable=False, default='pro')
+    billing_interval = db.Column(db.String(20), nullable=True)  # monthly, annual
+    # active, in_grace_period, past_due, paused, pending, expired, revoked
+    status = db.Column(db.String(30), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=True)
+    auto_renew = db.Column(db.Boolean, nullable=True)
+    environment = db.Column(db.String(20), nullable=False, default='production')  # production, sandbox
+    last_event_ms = db.Column(db.BigInteger, nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    user = db.relationship(
+        'User', backref=db.backref('store_subscriptions', passive_deletes=True, lazy='select')
+    )
+
+    @property
+    def entitles_pro(self):
+        """True while the store reports a paid or grace period that has not ended."""
+        if self.status not in STORE_ENTITLED_STATUSES or self.tier not in ('pro', 'basic', 'plus'):
+            return False
+        expires = _naive_utc(self.expires_at)
+        if expires is None:
+            return False
+        return datetime.now(timezone.utc).replace(tzinfo=None) < expires
+
+
+class StoreNotificationEvent(db.Model):
+    """Durable idempotency ledger for handled App Store / Google Play notifications."""
+    __tablename__ = 'store_notification_events'
+    __table_args__ = (
+        db.UniqueConstraint('provider', 'event_id', name='uq_store_notification_events_provider_event'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    provider = db.Column(db.String(20), nullable=False)
+    event_id = db.Column(db.String(255), nullable=False)
+    processed_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
 class StripeWebhookEvent(db.Model):
