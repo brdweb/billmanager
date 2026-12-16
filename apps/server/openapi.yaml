@@ -2372,6 +2372,133 @@ paths:
                 properties:
                   error: {type: string}
 
+  /billing/google-play/verify:
+    post:
+      tags: [Billing]
+      summary: Verify a Google Play purchase and record the subscription
+      description: >-
+        Send the Play Billing purchase token after a purchase or restore. The server reads the
+        subscription from the Play Developer API, binds it to this account when its
+        obfuscatedExternalAccountId is the account's `store_account_token`, and acknowledges it.
+      operationId: verifyGooglePlayPurchase
+      x-capability: billing
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purchase_token]
+              properties:
+                purchase_token: {type: string, maxLength: 4096}
+      responses:
+        '200':
+          description: Verified store subscription state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StoreSubscriptionResponse'}
+        '400':
+          description: >-
+            Not verifiable. `code` is `google_play_invalid_token`, `google_play_unknown_product`
+            or `google_play_not_found`.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Only the account owner can bind a purchase (`code` `owner_required`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: The purchase belongs to another account (`code` `purchase_belongs_to_another_account`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '502':
+          description: >-
+            Google Play could not be reached or the purchase could not be acknowledged
+            (`code` `google_play_unavailable`); retry later.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Google Play billing is not configured on this server (`code` `store_billing_unavailable`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+
+  /webhooks/google-play:
+    post:
+      tags: [Billing]
+      summary: Receive Google Play real-time developer notifications
+      description: Pub/Sub push endpoint, authenticated with a Google-signed OIDC token.
+      operationId: handleGooglePlayNotification
+      x-capability: billing
+      security: []
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: object
+                  required: [data, messageId]
+                  properties:
+                    data: {type: string, format: byte}
+                    messageId: {type: string}
+                subscription: {type: string}
+      responses:
+        '200':
+          description: Notification handled, ignored, or already handled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: {type: boolean}
+                  duplicate: {type: boolean}
+                  ignored: {type: boolean}
+        '400':
+          description: Malformed push message
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string}
+        '401':
+          description: Missing or invalid push authentication
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string}
+        '503':
+          description: Not configured, or Google Play unavailable; Pub/Sub retries delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string}
+
   /settlements:
     get:
       tags: [Settlements]
