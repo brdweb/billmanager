@@ -18,6 +18,7 @@ flask-migrate==4.1.0
 PyJWT==2.15.1
 resend==2.57.1
 stripe==17.1.0
+app-store-server-library==3.1.2
 APScheduler==3.11.3
 requests>=2.34.2
 authlib>=1.9.11
