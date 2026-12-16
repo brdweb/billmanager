@@ -12,9 +12,28 @@ import type { ApiResponse, BillingUsage, SubscriptionStatus } from '../../types'
 import BillingScreen from './BillingScreen';
 import type { SubscriptionState } from './models';
 import { proPlans } from './pricing';
-import { allowsExternalPurchases, runBillingAction } from './actions';
+import { expoIapAdapter } from './expoIapAdapter';
+import { storeManagement, storePlatform, type StoreInterval } from './storeBilling';
+import { startStoreSession, type StoreOffers, type StoreResult, type StoreSession } from './storeSession';
 import { useActionScope } from '../useActionScope';
 import { useTranslation } from 'react-i18next';
+
+export const LEGAL_URLS = {
+  terms: 'https://billmanager.app/terms',
+  privacy: 'https://billmanager.app/privacy',
+} as const;
+
+const RESULT_MESSAGES: Record<StoreResult, [title: string, body: string]> = {
+  verified: ['mobileParity.billing.purchaseConfirmedTitle', 'mobileParity.billing.purchaseConfirmedBody'],
+  restored: ['mobileParity.billing.purchaseConfirmedTitle', 'mobileParity.billing.restoredBody'],
+  nothing_to_restore: ['mobileParity.billing.restorePurchases', 'mobileParity.billing.nothingToRestore'],
+  pending: ['mobileParity.billing.titleCloud', 'mobileParity.billing.purchasePending'],
+  other_account: ['mobileParity.billing.unavailableTitle', 'mobileParity.billing.otherAccountPurchase'],
+  rejected: ['mobileParity.billing.unavailableTitle', 'mobileParity.billing.purchaseRejected'],
+  retry: ['mobileParity.billing.unavailableTitle', 'mobileParity.billing.verifyRetry'],
+  store_error: ['mobileParity.billing.unavailableTitle', 'mobileParity.billing.storeError'],
+  unavailable: ['mobileParity.billing.unavailableTitle', 'mobileParity.billing.storeUnavailable'],
+};
 
 export default function BillingContainer() {
   const { t } = useTranslation();
@@ -45,40 +64,68 @@ export default function BillingContainer() {
       ? 'trialing'
       : subscription?.status ?? (subscription?.has_subscription ? 'active' : 'free');
   const actionScope = useActionScope(JSON.stringify([activeProfile.id, user?.id]));
-  const portalScope = useActionScope(JSON.stringify([activeProfile.id, user?.id,
-    Boolean(user?.is_account_owner), subscription?.can_manage_subscription === true]));
   const isActionCurrent = () => {
     const active = api.captureAuthSessionScope();
     return actionScope.isActive() && active.serverProfileId === requestedScope.serverProfileId
       && active.principalId === requestedScope.principalId;
   };
-  const purchasesAllowed = allowsExternalPurchases(Platform.OS);
-  // The server refuses checkout for an active paid subscription; plan changes go through the portal.
-  const plans = proPlans(t, tier, subscription?.billing_interval, state !== 'active');
+
+  const platform = storePlatform(Platform.OS);
+  const isOwner = Boolean(user?.is_account_owner);
+  const accountToken = subscription?.store_account_token ?? '';
+  // In-app purchase only for the hosted service's account owner (never self-hosted servers).
+  const storeAvailable = Boolean(platform && !selfHosted && isOwner && accountToken);
+  const [offers, setOffers] = React.useState<StoreOffers>({});
+  const sessionRef = React.useRef<StoreSession | null>(null);
+  const refetchRef = React.useRef(query.refetch);
+  refetchRef.current = query.refetch;
+  const isCurrentRef = React.useRef(isActionCurrent);
+  isCurrentRef.current = isActionCurrent;
+
+  React.useEffect(() => {
+    if (!storeAvailable || !platform) return undefined;
+    const scope = requestedScope;
+    const session = startStoreSession(platform, expoIapAdapter, {
+      isActive: () => isCurrentRef.current(),
+      verify: async (request) => {
+        if (!await api.isPrincipalScopeAuthenticated(scope)) return { success: false, httpStatus: 401 };
+        return api.verifyStorePurchase(request, scope);
+      },
+      onOffers: setOffers,
+      onBusy: actionScope.setBusy,
+      onResult: (result) => {
+        const [title, body] = RESULT_MESSAGES[result];
+        Alert.alert(t(title), t(body));
+        if (result === 'verified' || result === 'restored') void refetchRef.current();
+      },
+    });
+    sessionRef.current = session;
+    return () => {
+      session.stop();
+      if (sessionRef.current === session) sessionRef.current = null;
+      setOffers({});
+    };
+    // The session belongs to one server profile, principal and account token.
+  }, [storeAvailable, platform, activeProfile.id, user?.id, accountToken]);
+
+  // An account with active Pro from any source cannot buy again; the server is the authority.
+  const purchasable = state !== 'active' && runtime.online;
+  const plans = proPlans(t, tier, subscription?.billing_interval, purchasable)
+    .map((plan) => {
+      const offer = offers[plan.interval === 'month' ? 'monthly' : 'annual'];
+      return offer ? { ...plan, priceLabel: offer.displayPrice } : null;
+    })
+    .filter((plan): plan is NonNullable<typeof plan> => plan !== null);
   // Ended subscriptions can never bill again, so they have no renewal or cancellation date.
   const storedStatus: string | undefined = subscription?.status;
   const periodEnd = storedStatus === 'canceled' || storedStatus === 'incomplete_expired' ? undefined : subscription?.current_period_end;
+  const management = selfHosted ? null : storeManagement(platform, subscription?.manage_via);
+  const manageVia = subscription?.manage_via;
 
-  const runAction = (request: () => ReturnType<typeof api.createPortalSession>, failureKey: string, portal = false) => runBillingAction({
-    gate: actionScope.gate,
-    isActive: () => isActionCurrent() && (!portal || portalScope.isActive()),
-    allowed: purchasesAllowed && Boolean(user?.is_account_owner) && runtime.online && !selfHosted,
-    isCurrent: () => api.isPrincipalScopeAuthenticated(requestedScope),
-    request,
-    openUrl: Linking.openURL,
-    onBusy: actionScope.setBusy,
-    onError: (message, code) => Alert.alert(t('mobileParity.billing.unavailableTitle'), code === 'subscription_needs_attention'
-      ? t(subscription?.can_manage_subscription === true ? 'billingPage.checkoutNeedsAttentionPortal' : 'billingPage.checkoutNeedsAttention')
-      : message ?? t(failureKey)),
-  });
-  const openCheckout = (planId: string) => {
-    if (!/^pro-(month|year)$/.test(planId)) return;
-    const interval = planId.endsWith('-month') ? 'monthly' : 'annual';
-    return runAction(() => api.createCheckoutSession('pro', interval, requestedScope), 'mobileParity.billing.checkoutFailed');
-  };
-  const openPortal = () => {
-    if (subscription?.can_manage_subscription !== true) return;
-    return runAction(() => api.createPortalSession(requestedScope), 'mobileParity.billing.portalFailed', true);
+  const purchase = (planId: string) => {
+    if (!/^pro-(month|year)$/.test(planId) || !isActionCurrent() || actionScope.busy) return;
+    const interval: StoreInterval = planId.endsWith('-month') ? 'monthly' : 'annual';
+    void sessionRef.current?.purchase(interval, accountToken);
   };
 
   return (
@@ -110,15 +157,20 @@ export default function BillingContainer() {
           limit: value.unlimited ? null : value.limit,
           unitLabel: id.replace('_', ' '),
         })),
-        plans: selfHosted || !purchasesAllowed ? [] : plans,
-        canManageBilling: purchasesAllowed && Boolean(user?.is_account_owner),
-        canOpenPortal: subscription?.can_manage_subscription === true,
+        plans: storeAvailable ? plans : [],
+        canManageBilling: storeAvailable,
+        storeManagement: management,
+        otherStore: management === 'other_store' && (manageVia === 'app_store' || manageVia === 'google_play') ? manageVia : undefined,
+        storePurchases: storeAvailable,
+        duplicateSubscriptions: subscription?.duplicate_subscriptions === true,
         actionBusy: actionScope.busy,
         refreshing: query.isFetching,
       }}
       actions={{
-        onSelectPlan: (id) => void openCheckout(id),
-        onOpenPortal: () => void openPortal(),
+        onSelectPlan: purchase,
+        onManageStore: () => { if (isActionCurrent() && management === 'this_store') void sessionRef.current?.manage(); },
+        onRestore: () => { if (isActionCurrent() && !actionScope.busy) void sessionRef.current?.restore(); },
+        onOpenLegal: (document) => { void Linking.openURL(LEGAL_URLS[document]); },
         onRefresh: () => { if (isActionCurrent()) void query.refetch(); },
         onRetry: () => { if (isActionCurrent()) void query.refetch(); },
       }}

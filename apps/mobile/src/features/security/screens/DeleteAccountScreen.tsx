@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -106,6 +106,13 @@ export function DeleteAccountScreen({
         title={t('mobileSecurity.deleteAccount.irreversibleTitle')}
         message={t('mobileSecurity.deleteAccount.irreversible')}
       />
+      {Platform.OS === 'ios' ? (
+        <StatusNotice
+          kind="info"
+          title={t('mobileSecurity.deleteAccount.storeSubscriptionTitle')}
+          message={t('mobileSecurity.deleteAccount.storeSubscription')}
+        />
+      ) : null}
       {error ? <StatusNotice kind="error" message={error} /> : null}
       <Controller
         control={form.control}
