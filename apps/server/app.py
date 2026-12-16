@@ -2958,7 +2958,42 @@ def jwt_delete_account():
                     }
                 ), 502
 
+    # Google Play subscriptions can be stopped by the server; App Store
+    # subscriptions cannot, so the app asks iOS subscribers to cancel in
+    # Settings before erasure. Access ends when the paid period does.
+    store_subscriptions = db.session.execute(
+        db.select(StoreSubscription)
+        .where(StoreSubscription.user_id.in_(account_user_ids))
+        .order_by(StoreSubscription.id)
+        .with_for_update()
+    ).scalars().all()
+    if is_saas():
+        for store in store_subscriptions:
+            if (
+                store.provider != "google_play"
+                or store.auto_renew is False
+                or store.status in {"expired", "revoked"}
+            ):
+                continue
+            try:
+                if not google_play_service.is_configured():
+                    raise google_play_service.GooglePlayError("unavailable")
+                google_play_service.cancel(store.product_id, store.store_key)
+            except google_play_service.GooglePlayError as failure:
+                if failure.code == "not_found":
+                    continue
+                db.session.rollback()
+                return jsonify(
+                    {
+                        "success": False,
+                        "error": "Unable to cancel subscription; account was not deleted",
+                    }
+                ), 502
+
     if account_user_ids:
+        StoreSubscription.query.filter(
+            StoreSubscription.user_id.in_(account_user_ids)
+        ).delete(synchronize_session=False)
         db.session.execute(
             user_database_access.delete().where(
                 or_(

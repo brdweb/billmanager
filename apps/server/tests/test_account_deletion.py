@@ -241,3 +241,96 @@ def test_managed_user_cannot_delete_the_account(client, db_session, admin_user):
     assert response.status_code == 403
     assert db.session.get(User, admin_user.id) is not None
     assert db.session.get(User, managed_user.id) is not None
+
+
+def _store_row(user, provider, key, *, auto_renew=True, status="active"):
+    import datetime as _dt
+    from models import StoreSubscription
+
+    return StoreSubscription(
+        user_id=user.id,
+        provider=provider,
+        store_key=key,
+        product_id="billmanager_pro" if provider == "google_play" else "billmanager_pro_monthly",
+        billing_interval="monthly",
+        status=status,
+        auto_renew=auto_renew,
+        expires_at=_dt.datetime.now(_dt.timezone.utc).replace(tzinfo=None) + _dt.timedelta(days=10),
+        environment="production",
+    )
+
+
+def test_delete_account_cancels_google_play_and_removes_store_rows(
+    client, db_session, admin_user, monkeypatch
+):
+    from models import StoreSubscription
+    from services import google_play_service
+
+    db_session.add_all([
+        _store_row(admin_user, "google_play", "gp-renewing"),
+        _store_row(admin_user, "google_play", "gp-already-off", auto_renew=False),
+        _store_row(admin_user, "google_play", "gp-expired", status="expired"),
+        # Apple subscriptions cannot be canceled by a server.
+        _store_row(admin_user, "app_store", "otx-erasure"),
+    ])
+    db_session.commit()
+    cancel = Mock()
+    monkeypatch.setattr(google_play_service, "is_configured", lambda: True)
+    monkeypatch.setattr(google_play_service, "cancel", cancel)
+
+    response = client.delete(
+        "/api/v2/account",
+        json={"password": "testpassword123"},
+        headers=_headers_for(admin_user),
+    )
+
+    assert response.status_code == 200
+    cancel.assert_called_once_with("billmanager_pro", "gp-renewing")
+    assert StoreSubscription.query.count() == 0
+
+
+def test_google_play_cancellation_failure_preserves_account(
+    client, db_session, admin_user, monkeypatch
+):
+    from models import StoreSubscription
+    from services import google_play_service
+
+    db_session.add(_store_row(admin_user, "google_play", "gp-failing"))
+    db_session.commit()
+    user_id = admin_user.id
+
+    def fail(product_id, token):
+        raise google_play_service.GooglePlayError("unavailable")
+
+    monkeypatch.setattr(google_play_service, "is_configured", lambda: True)
+    monkeypatch.setattr(google_play_service, "cancel", fail)
+    response = client.delete(
+        "/api/v2/account",
+        json={"password": "testpassword123"},
+        headers=_headers_for(admin_user),
+    )
+    assert response.status_code == 502
+    db.session.expire_all()
+    assert db.session.get(User, user_id) is not None
+    assert StoreSubscription.query.count() == 1
+
+
+def test_google_play_subscription_already_gone_does_not_block_erasure(
+    client, db_session, admin_user, monkeypatch
+):
+    from services import google_play_service
+
+    db_session.add(_store_row(admin_user, "google_play", "gp-gone"))
+    db_session.commit()
+
+    def gone(product_id, token):
+        raise google_play_service.GooglePlayError("not_found")
+
+    monkeypatch.setattr(google_play_service, "is_configured", lambda: True)
+    monkeypatch.setattr(google_play_service, "cancel", gone)
+    response = client.delete(
+        "/api/v2/account",
+        json={"password": "testpassword123"},
+        headers=_headers_for(admin_user),
+    )
+    assert response.status_code == 200
