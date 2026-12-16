@@ -28,6 +28,7 @@ import {
   IconRocket,
   IconArrowLeft,
   IconServer,
+  IconExternalLink,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import * as api from '../api/client';
@@ -50,10 +51,27 @@ const PRICING = {
 const TERMINAL_SUBSCRIPTION_STATUSES: Record<string, true> = { canceled: true, incomplete_expired: true };
 
 // Localize the server's refusal for a subscription that must be resolved before checkout.
-const checkoutRefusalKey = (err: unknown, canManage: boolean) =>
-  (err as { code?: unknown } | null)?.code === 'subscription_needs_attention'
+const checkoutRefusalKey = (err: unknown, canManage: boolean) => {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (code === 'subscription_active_elsewhere') return 'billingPage.checkoutActiveElsewhere';
+  return code === 'subscription_needs_attention'
     ? canManage ? 'billingPage.checkoutNeedsAttentionPortal' : 'billingPage.checkoutNeedsAttention'
     : null;
+};
+
+// Subscriptions bought in the mobile apps are managed in the store's own account settings.
+const STORE_MANAGEMENT = {
+  app_store: {
+    url: 'https://apps.apple.com/account/subscriptions',
+    message: 'billingPage.storeManagedAppStore',
+    action: 'billingPage.manageInAppStore',
+  },
+  google_play: {
+    url: 'https://play.google.com/store/account/subscriptions',
+    message: 'billingPage.storeManagedGooglePlay',
+    action: 'billingPage.manageInGooglePlay',
+  },
+} as const;
 
 export function Billing({ checkoutResult }: { checkoutResult?: 'success' | 'cancel' } = {}) {
   const { t } = useTranslation();
@@ -221,7 +239,12 @@ export function Billing({ checkoutResult }: { checkoutResult?: 'success' | 'canc
   const subscriptionEnded = hasSubscription && TERMINAL_SUBSCRIPTION_STATUSES[status?.status ?? ''] === true;
   // Free users, trial subscribers and returning customers whose subscription ended can check out;
   // other stored subscriptions are resolved through the portal.
-  const canStartCheckout = !hasSubscription || status?.is_trialing === true || subscriptionEnded;
+  const storeManagement = status?.manage_via === 'app_store' || status?.manage_via === 'google_play'
+    ? STORE_MANAGEMENT[status.manage_via]
+    : null;
+  // A store subscription already grants Pro; checkout would bill the account twice.
+  const canStartCheckout = !storeManagement
+    && (!hasSubscription || status?.is_trialing === true || subscriptionEnded);
 
   const getStatusBadge = () => {
     if (!hasSubscription) {
@@ -333,6 +356,30 @@ export function Billing({ checkoutResult }: { checkoutResult?: 'success' | 'canc
             </>
           )}
         </Stack>
+
+        {status?.duplicate_subscriptions === true && (
+          <Alert icon={<IconAlertCircle size={16} />} color="orange" variant="light" mt="md">
+            {t('billingPage.duplicateSubscriptions')}
+          </Alert>
+        )}
+
+        {storeManagement && (
+          <Stack gap="sm" mt="lg">
+            <Text size="sm" c="dimmed">{t(storeManagement.message)}</Text>
+            <Group>
+              <Button
+                component="a"
+                href={storeManagement.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="light"
+                leftSection={<IconExternalLink size={16} />}
+              >
+                {t(storeManagement.action)}
+              </Button>
+            </Group>
+          </Stack>
+        )}
 
         {status?.can_manage_subscription === true && (
           <Group mt="lg">
