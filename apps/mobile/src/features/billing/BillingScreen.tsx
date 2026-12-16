@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Check, ChevronRight, Crown, ExternalLink, Infinity as InfinityIcon, Server, Sparkles } from 'lucide-react-native';
+import { AlertTriangle, Check, ChevronRight, Crown, ExternalLink, Infinity as InfinityIcon, RotateCcw, Server, Sparkles } from 'lucide-react-native';
 
 import AdaptiveSurface from '../../components/adaptive/AdaptiveSurface';
 import SectionHeader from '../../components/adaptive/SectionHeader';
@@ -26,7 +26,6 @@ import {
   usagePercent,
 } from './models';
 import { useTranslation } from 'react-i18next';
-import { allowsExternalPurchases } from './actions';
 import type { TFunction } from 'i18next';
 
 function localizedSubscriptionState(t: TFunction, state: SubscriptionState): string {
@@ -82,7 +81,7 @@ function PlanRow({ plan, model, actions, platform, isLast }: { plan: BillingPlan
   const { t } = useTranslation();
   const theme = useAdaptiveTheme(platform);
   const disabled = model.offline || model.actionBusy || !model.canManageBilling || plan.current;
-  const priceLabel = `${new Intl.NumberFormat(model.locale, { style: 'currency', currency: plan.currency }).format(plan.amount)} ${t(plan.interval === 'month' ? 'mobileParity.billing.perMonth' : 'mobileParity.billing.perYear')}`;
+  const priceLabel = `${plan.priceLabel ?? new Intl.NumberFormat(model.locale, { style: 'currency', currency: plan.currency }).format(plan.amount)} ${t(plan.interval === 'month' ? 'mobileParity.billing.perMonth' : 'mobileParity.billing.perYear')}`;
   return (
     <View style={[styles.planRow, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border }]}>
       <View
@@ -128,6 +127,12 @@ export default function BillingScreen({ model, actions, platform = Platform.OS =
   if (model.status === 'permission-denied') return <StatusPanel platform={platform} title={t('mobileParity.billing.restrictedTitle')} body={model.permissionMessage ?? t('mobileParity.billing.ownerOnly')} />;
 
   const selfHosted = model.deploymentMode === 'self_hosted';
+  // Never a link to web purchasing: a subscription managed elsewhere is described in plain text.
+  const managementNotice = model.storeManagement === 'web'
+    ? 'mobileParity.billing.managedOnWeb'
+    : model.storeManagement === 'other_store'
+      ? model.otherStore === 'app_store' ? 'mobileParity.billing.managedOnAppStore' : 'mobileParity.billing.managedOnGooglePlay'
+      : null;
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }, topInset > 0 && { paddingTop: topInset }]}>
       <ScrollView
@@ -170,27 +175,48 @@ export default function BillingScreen({ model, actions, platform = Platform.OS =
                 <View style={styles.titleWithIcon}><Text style={[typography.section, { color: theme.colors.text }]}>{model.subscription.planName}</Text><View style={[styles.badge, { backgroundColor: model.subscription.state === 'past_due' ? theme.colors.accentContainer : theme.colors.surfaceMuted }]}><Text style={[typography.caption, { color: model.subscription.state === 'past_due' ? theme.colors.accent : theme.colors.textSecondary }]}>{localizedSubscriptionState(t, model.subscription.state)}</Text></View></View>
                 <Text style={[typography.caption, { color: theme.colors.textMuted }]}>{model.subscription.renewalLabel ?? model.subscription.cancelAtLabel ?? t('mobileParity.billing.noRenewal')}</Text>
               </View>
-              {allowsExternalPurchases(platform) && model.canManageBilling && model.canOpenPortal ? (
+              {model.storeManagement === 'this_store' && model.canManageBilling ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={t('mobileParity.billing.openPortalA11y')}
+                  accessibilityLabel={t('mobileParity.billing.manageStoreSubscription')}
                   accessibilityState={{ disabled: model.offline || model.actionBusy, busy: model.actionBusy }}
                   disabled={model.offline || model.actionBusy}
-                  onPress={actions.onOpenPortal}
+                  onPress={actions.onManageStore}
                   style={({ pressed }) => [styles.portalButton, { minHeight: theme.minimumHitSize, opacity: model.offline || model.actionBusy ? 0.4 : pressed ? 0.55 : 1 }]}
                 ><ExternalLink size={18} color={theme.colors.primary} /><Text style={[typography.callout, { color: theme.colors.primary }]}>{t('mobileParity.billing.manage')}</Text></Pressable>
               ) : null}
             </AdaptiveSurface>
+            {managementNotice ? <Text testID="billing-management-notice" style={[typography.callout, { color: theme.colors.textMuted }]}>{t(managementNotice)}</Text> : null}
+            {model.duplicateSubscriptions ? (
+              <View accessible style={[styles.warning, { backgroundColor: theme.colors.accentContainer }]}>
+                <AlertTriangle size={20} color={theme.colors.accent} />
+                <Text style={[typography.callout, styles.warningCopy, { color: theme.colors.text }]}>{t('mobileParity.billing.duplicateSubscriptions')}</Text>
+              </View>
+            ) : null}
           </>
         )}
 
         <SectionHeader platform={platform} title={t('mobileParity.billing.usage')} />
         {model.usage.length ? <AdaptiveSurface style={styles.usageSurface}>{model.usage.map((usage) => <UsageRow key={usage.id} usage={usage} platform={platform} />)}</AdaptiveSurface> : <AdaptiveSurface style={styles.empty}><Text accessibilityRole="header" style={[typography.headline, { color: theme.colors.text }]}>{t('mobileParity.billing.noUsage')}</Text><Text style={[typography.body, styles.centered, { color: theme.colors.textMuted }]}>{t('mobileParity.billing.noUsageBody')}</Text></AdaptiveSurface>}
 
-        {!selfHosted && allowsExternalPurchases(platform) ? (
+        {!selfHosted && model.storePurchases ? (
           <>
             <SectionHeader platform={platform} title={t('mobileParity.billing.availablePlans')} />
             {model.plans.length ? <AdaptiveSurface>{model.plans.map((plan, index) => <PlanRow key={plan.id} plan={plan} model={model} actions={actions} platform={platform} isLast={index === model.plans.length - 1} />)}</AdaptiveSurface> : <AdaptiveSurface style={styles.empty}><Text accessibilityRole="header" style={[typography.headline, { color: theme.colors.text }]}>{t('mobileParity.billing.plansUnavailable')}</Text><Text style={[typography.body, styles.centered, { color: theme.colors.textMuted }]}>{t('mobileParity.billing.plansUnavailableBody')}</Text></AdaptiveSurface>}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('mobileParity.billing.restorePurchases')}
+              accessibilityState={{ disabled: model.offline || model.actionBusy, busy: model.actionBusy }}
+              disabled={model.offline || model.actionBusy}
+              onPress={actions.onRestore}
+              testID="billing-restore-purchases"
+              style={({ pressed }) => [styles.restore, { minHeight: theme.minimumHitSize, opacity: model.offline || model.actionBusy ? 0.4 : pressed ? 0.55 : 1 }]}
+            ><RotateCcw size={17} color={theme.colors.primary} /><Text style={[typography.callout, { color: theme.colors.primary }]}>{t('mobileParity.billing.restorePurchases')}</Text></Pressable>
+            <Text testID="billing-renewal-disclosure" style={[typography.caption, { color: theme.colors.textMuted }]}>{t(platform === 'ios' ? 'mobileParity.billing.autoRenewIos' : 'mobileParity.billing.autoRenewAndroid')}</Text>
+            <View style={styles.legal}>
+              <Pressable accessibilityRole="link" onPress={() => actions.onOpenLegal('terms')} style={({ pressed }) => [{ minHeight: theme.minimumHitSize, justifyContent: 'center', opacity: pressed ? 0.55 : 1 }]}><Text style={[typography.caption, { color: theme.colors.primary }]}>{t('mobileParity.billing.termsOfUse')}</Text></Pressable>
+              <Pressable accessibilityRole="link" onPress={() => actions.onOpenLegal('privacy')} style={({ pressed }) => [{ minHeight: theme.minimumHitSize, justifyContent: 'center', opacity: pressed ? 0.55 : 1 }]}><Text style={[typography.caption, { color: theme.colors.primary }]}>{t('mobileParity.billing.privacyPolicy')}</Text></Pressable>
+            </View>
           </>
         ) : null}
       </ScrollView>
@@ -230,4 +256,8 @@ const styles = StyleSheet.create({
   featureCopy: { minWidth: 0, flex: 1 },
   chooseButton: { alignSelf: 'stretch', borderWidth: 1, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   empty: { padding: 26, alignItems: 'center', gap: 7 },
+  warning: { borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  warningCopy: { minWidth: 0, flex: 1 },
+  restore: { alignSelf: 'center', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legal: { flexDirection: 'row', justifyContent: 'center', gap: 20 },
 });

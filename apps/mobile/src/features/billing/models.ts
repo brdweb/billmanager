@@ -1,4 +1,5 @@
 import type { FeatureLoadStatus } from '../payments/models';
+import type { StoreManagement } from './storeBilling';
 
 export type BillingDeploymentMode = 'saas' | 'self_hosted';
 export type SubscriptionState = 'trialing' | 'active' | 'past_due' | 'canceled' | 'free' | 'unlimited';
@@ -9,6 +10,8 @@ export interface BillingPlanItem {
   name: string;
   description: string;
   amount: number;
+  /** Store-localized price; shown instead of amount/currency when present. */
+  priceLabel?: string;
   interval: BillingInterval;
   currency: string;
   features: string[];
@@ -48,14 +51,22 @@ export interface BillingViewModel {
   usage: BillingUsageItem[];
   plans: BillingPlanItem[];
   canManageBilling: boolean;
-  canOpenPortal: boolean;
+  /** Where the active subscription is managed, as this app may present it. */
+  storeManagement: StoreManagement;
+  /** The store the subscription was bought in, when it is not this device's store. */
+  otherStore?: 'app_store' | 'google_play';
+  /** In-app purchase is available here: plans, Restore purchases and the store disclosure show. */
+  storePurchases: boolean;
+  duplicateSubscriptions?: boolean;
   actionBusy?: boolean;
   refreshing?: boolean;
 }
 
 export interface BillingActions {
   onSelectPlan: (planId: string) => void;
-  onOpenPortal: () => void;
+  onManageStore: () => void;
+  onRestore: () => void;
+  onOpenLegal: (document: 'terms' | 'privacy') => void;
   onRefresh: () => void;
   onRetry: () => void;
 }
