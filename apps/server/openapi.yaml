@@ -2267,6 +2267,111 @@ paths:
                 properties:
                   error: {type: string}
 
+  /billing/app-store/verify:
+    post:
+      tags: [Billing]
+      summary: Verify an App Store purchase and record the subscription
+      description: >-
+        Send the StoreKit 2 signed transaction (JWS) after a purchase or restore. The server
+        verifies it against Apple's root certificate, refreshes the subscription from the App
+        Store Server API and binds it to this account when the transaction's appAccountToken is
+        the account's `store_account_token`. Finish the StoreKit transaction only after success.
+      operationId: verifyAppStorePurchase
+      x-capability: billing
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signed_transaction]
+              properties:
+                signed_transaction: {type: string, maxLength: 20000}
+      responses:
+        '200':
+          description: Verified store subscription state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StoreSubscriptionResponse'}
+        '400':
+          description: >-
+            Not verifiable. `code` is `app_store_invalid_signature`, `app_store_invalid_environment`,
+            `app_store_unknown_product` or `app_store_not_found`.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Only the account owner can bind a purchase (`code` `owner_required`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: The purchase belongs to another account (`code` `purchase_belongs_to_another_account`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '502':
+          description: The App Store could not be reached (`code` `app_store_unavailable`); retry later.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: App Store billing is not configured on this server (`code` `store_billing_unavailable`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+
+  /webhooks/app-store:
+    post:
+      tags: [Billing]
+      summary: Receive App Store Server Notifications V2
+      operationId: handleAppStoreNotification
+      x-capability: billing
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signedPayload]
+              properties:
+                signedPayload: {type: string}
+      responses:
+        '200':
+          description: Notification handled, ignored, or already handled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: {type: boolean}
+                  duplicate: {type: boolean}
+                  ignored: {type: boolean}
+        '400':
+          description: Invalid signed payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string}
+        '503':
+          description: Not configured, or Apple unavailable; Apple retries delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string}
+
   /settlements:
     get:
       tags: [Settlements]
@@ -3594,6 +3699,25 @@ components:
                   type: string
                   enum: [production, sandbox]
                   description: Present when a store subscription describes the account.
+
+    StoreSubscriptionResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: {type: boolean, enum: [true]}
+        data:
+          type: object
+          required: [provider, status, entitled]
+          properties:
+            provider: {type: string, enum: [app_store, google_play]}
+            status:
+              type: string
+              enum: [active, in_grace_period, past_due, paused, pending, expired, revoked]
+            entitled: {type: boolean, description: The subscription currently grants Pro.}
+            billing_interval: {type: string, nullable: true, enum: [monthly, annual, null]}
+            expires_at: {type: string, format: date-time, nullable: true}
+            auto_renew: {type: boolean, nullable: true}
+            environment: {type: string, enum: [production, sandbox]}
 
     ObjectDataResponse:
       type: object

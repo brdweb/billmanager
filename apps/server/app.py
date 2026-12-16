@@ -30,6 +30,17 @@ from flask_talisman import Talisman
 from sqlalchemy import func, extract, desc, or_, text
 from sqlalchemy.exc import IntegrityError
 
+from services import app_store_service
+from services.store_billing import (
+    StoreOwnershipError,
+    find_store_subscription,
+    notification_already_handled,
+    record_notification_and_commit,
+    store_state_response,
+    tokens_match,
+    upsert_store_subscription,
+    user_for_account_token,
+)
 from models import (
     db,
     User,
@@ -2275,6 +2286,145 @@ def billing_status():
         data.update(_store_status_payload(store))
     data.update(store_fields)
     return jsonify({"success": True, "data": data})
+
+
+# --- App Store / Google Play subscriptions (docs/in-app-billing.md) ---
+
+
+def _store_purchase_owner():
+    """The signed-in account owner allowed to bind a store purchase, or an error response."""
+    user = db.session.get(User, g.jwt_user_id)
+    if not user:
+        return None, (jsonify({"success": False, "error": "User not found"}), 404)
+    if not user.is_account_owner:
+        return None, (
+            jsonify(
+                {
+                    "success": False,
+                    "code": "owner_required",
+                    "error": "Only the account owner can manage the subscription.",
+                }
+            ),
+            403,
+        )
+    return user, None
+
+
+def _bind_store_state(user, state):
+    """Persist verified store state for this account, or an error response."""
+    token = _ensure_store_account_token(user)
+    if not tokens_match(token, state.account_token):
+        return None, (
+            jsonify(
+                {
+                    "success": False,
+                    "code": "purchase_belongs_to_another_account",
+                    "error": "This purchase belongs to a different BillManager account.",
+                }
+            ),
+            409,
+        )
+    try:
+        row = upsert_store_subscription(user, state)
+        db.session.commit()
+    except StoreOwnershipError:
+        db.session.rollback()
+        return None, (
+            jsonify(
+                {
+                    "success": False,
+                    "code": "purchase_belongs_to_another_account",
+                    "error": "This purchase belongs to a different BillManager account.",
+                }
+            ),
+            409,
+        )
+    return row, None
+
+
+_APP_STORE_VERIFY_ERRORS = {
+    "invalid_signature": (400, "The purchase could not be verified."),
+    "invalid_environment": (400, "The purchase could not be verified."),
+    "unknown_product": (400, "This product is not a BillManager subscription."),
+    "not_found": (400, "The App Store has no subscription for this purchase."),
+    "unavailable": (502, "The App Store is unavailable. Please try again."),
+}
+
+
+@api_v2_bp.route("/billing/app-store/verify", methods=["POST"])
+@limiter.limit("30 per minute")
+@jwt_required
+def verify_app_store_purchase():
+    """Verify a StoreKit 2 signed transaction and record the subscription."""
+    if not app_store_service.is_configured():
+        return jsonify(
+            {"success": False, "code": "store_billing_unavailable", "error": "App Store billing is not available"}
+        ), 503
+    user, error = _store_purchase_owner()
+    if error:
+        return error
+    signed = (request.get_json(silent=True) or {}).get("signed_transaction")
+    try:
+        environment, transaction = app_store_service.verify_signed_transaction(signed)
+        state = app_store_service.fetch_state(transaction.originalTransactionId, environment)
+    except app_store_service.AppStoreError as failure:
+        status_code, message = _APP_STORE_VERIFY_ERRORS.get(failure.code, (400, "The purchase could not be verified."))
+        return jsonify({"success": False, "code": f"app_store_{failure.code}", "error": message}), status_code
+    row, error = _bind_store_state(user, state)
+    if error:
+        return error
+    return jsonify({"success": True, "data": store_state_response(row)})
+
+
+@api_v2_bp.route("/webhooks/app-store", methods=["POST"])
+def app_store_webhook():
+    """App Store Server Notifications V2: refresh the subscription from Apple."""
+    if not app_store_service.is_configured():
+        return jsonify({"error": "App Store billing is not configured"}), 503
+    signed_payload = (request.get_json(silent=True) or {}).get("signedPayload")
+    try:
+        environment, notification = app_store_service.decode_notification(signed_payload)
+    except app_store_service.AppStoreError as failure:
+        if failure.code == "unavailable":
+            return jsonify({"error": "Verification unavailable"}), 503
+        return jsonify({"error": "Invalid notification"}), 400
+
+    event_id = notification.notificationUUID
+    if not isinstance(event_id, str) or not event_id:
+        return jsonify({"error": "Invalid notification"}), 400
+    if notification_already_handled("app_store", event_id):
+        return jsonify({"received": True, "duplicate": True})
+
+    data = notification.data
+    signed_transaction = getattr(data, "signedTransactionInfo", None)
+    if not signed_transaction:
+        record_notification_and_commit("app_store", event_id)
+        return jsonify({"received": True, "ignored": True})
+    try:
+        _, transaction = app_store_service.verify_signed_transaction(signed_transaction)
+        state = app_store_service.fetch_state(transaction.originalTransactionId, environment)
+    except app_store_service.AppStoreError as failure:
+        if failure.code == "unavailable":
+            return jsonify({"error": "App Store unavailable"}), 503
+        logger.warning("Ignoring App Store notification: %s", failure.code)
+        record_notification_and_commit("app_store", event_id)
+        return jsonify({"received": True, "ignored": True})
+
+    existing = find_store_subscription("app_store", state.store_key)
+    user = db.session.get(User, existing.user_id) if existing else user_for_account_token(state.account_token)
+    if user is None:
+        # Nothing to bind yet; the app verifies the purchase itself.
+        record_notification_and_commit("app_store", event_id)
+        return jsonify({"received": True, "ignored": True})
+    try:
+        upsert_store_subscription(user, state)
+    except StoreOwnershipError:
+        db.session.rollback()
+        logger.error("App Store notification for a subscription bound to another account")
+        record_notification_and_commit("app_store", event_id)
+        return jsonify({"received": True, "ignored": True})
+    duplicate = not record_notification_and_commit("app_store", event_id)
+    return jsonify({"received": True, "duplicate": duplicate})
 
 
 # Stripe subscription statuses that can never bill or become active again.

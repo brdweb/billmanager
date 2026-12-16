@@ -1188,6 +1188,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/app-store/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify an App Store purchase and record the subscription
+         * @description Send the StoreKit 2 signed transaction (JWS) after a purchase or restore. The server verifies it against Apple's root certificate, refreshes the subscription from the App Store Server API and binds it to this account when the transaction's appAccountToken is the account's `store_account_token`. Finish the StoreKit transaction only after success.
+         */
+        post: operations["verifyAppStorePurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/app-store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive App Store Server Notifications V2 */
+        post: operations["handleAppStoreNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settlements": {
         parameters: {
             query?: never;
@@ -1991,6 +2028,25 @@ export interface components {
                 store_environment?: "production" | "sandbox";
             } & {
                 [key: string]: unknown;
+            };
+        };
+        StoreSubscriptionResponse: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** @enum {string} */
+                provider: "app_store" | "google_play";
+                /** @enum {string} */
+                status: "active" | "in_grace_period" | "past_due" | "paused" | "pending" | "expired" | "revoked";
+                /** @description The subscription currently grants Pro. */
+                entitled: boolean;
+                /** @enum {string|null} */
+                billing_interval?: "monthly" | "annual" | null;
+                /** Format: date-time */
+                expires_at?: string | null;
+                auto_renew?: boolean | null;
+                /** @enum {string} */
+                environment?: "production" | "sandbox";
             };
         };
         ObjectDataResponse: {
@@ -5136,6 +5192,130 @@ export interface operations {
             };
             /** @description Missing or invalid Stripe signature */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    verifyAppStorePurchase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    signed_transaction: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Verified store subscription state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreSubscriptionResponse"];
+                };
+            };
+            /** @description Not verifiable. `code` is `app_store_invalid_signature`, `app_store_invalid_environment`, `app_store_unknown_product` or `app_store_not_found`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Only the account owner can bind a purchase (`code` `owner_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The purchase belongs to another account (`code` `purchase_belongs_to_another_account`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The App Store could not be reached (`code` `app_store_unavailable`); retry later. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description App Store billing is not configured on this server (`code` `store_billing_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    handleAppStoreNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    signedPayload: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Notification handled, ignored, or already handled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        received: boolean;
+                        duplicate?: boolean;
+                        ignored?: boolean;
+                    };
+                };
+            };
+            /** @description Invalid signed payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                    };
+                };
+            };
+            /** @description Not configured, or Apple unavailable; Apple retries delivery */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
