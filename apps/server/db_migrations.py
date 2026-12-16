@@ -1096,6 +1096,52 @@ def migrate_20260907_01_stripe_webhook_reliability(db):
     db.session.commit()
 
 
+def migrate_20261216_01_create_store_subscriptions(db):
+    """Store App Store / Google Play subscriptions and per-account store tokens."""
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    if 'store_subscriptions' not in tables:
+        db.session.execute(text('''
+            CREATE TABLE store_subscriptions (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                provider VARCHAR(20) NOT NULL,
+                store_key TEXT NOT NULL,
+                product_id VARCHAR(255) NOT NULL,
+                tier VARCHAR(20) NOT NULL DEFAULT 'pro',
+                billing_interval VARCHAR(20),
+                status VARCHAR(30) NOT NULL,
+                expires_at TIMESTAMP,
+                auto_renew BOOLEAN,
+                environment VARCHAR(20) NOT NULL DEFAULT 'production',
+                last_event_ms BIGINT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT uq_store_subscriptions_provider_key UNIQUE (provider, store_key)
+            )
+        '''))
+        db.session.execute(text(
+            'CREATE INDEX IF NOT EXISTS ix_store_subscriptions_user_id ON store_subscriptions (user_id)'
+        ))
+    if 'store_notification_events' not in tables:
+        db.session.execute(text('''
+            CREATE TABLE store_notification_events (
+                id SERIAL PRIMARY KEY,
+                provider VARCHAR(20) NOT NULL,
+                event_id VARCHAR(255) NOT NULL,
+                processed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT uq_store_notification_events_provider_event UNIQUE (provider, event_id)
+            )
+        '''))
+    columns = {column['name'] for column in inspect(db.engine).get_columns('users')}
+    if 'store_account_token' not in columns:
+        db.session.execute(text('ALTER TABLE users ADD COLUMN store_account_token VARCHAR(36)'))
+        db.session.execute(text(
+            'CREATE UNIQUE INDEX IF NOT EXISTS uq_users_store_account_token ON users (store_account_token)'
+        ))
+    db.session.commit()
+
+
 # List of all migrations in order
 # Format: (version, description, function)
 MIGRATIONS = [
@@ -1132,6 +1178,7 @@ MIGRATIONS = [
     ('20260812_01', 'Create durable OAuth state replay ledger', migrate_20260812_01_create_oauth_state_uses),
     ('20260815_01', 'Store OAuth transactions server-side', migrate_20260815_01_expand_oauth_state_transactions),
     ('20260907_01', 'Add Stripe webhook idempotency and ordering', migrate_20260907_01_stripe_webhook_reliability),
+    ('20261216_01', 'Create store subscriptions and store account tokens', migrate_20261216_01_create_store_subscriptions),
 ]
 
 

@@ -2165,6 +2165,13 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: >-
+            An App Store or Google Play subscription already grants Pro (`code`
+            `subscription_active_elsewhere`); checkout would bill the account twice.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
 
   /billing/portal:
     post:
@@ -3560,6 +3567,33 @@ components:
                     Account owner has a provider customer and configured customer
                     portal access. Local subscription entitlements alone do not
                     imply management availability. No provider identifiers exposed.
+                provider:
+                  type: string
+                  nullable: true
+                  enum: [stripe, app_store, google_play, null]
+                  description: >-
+                    Source of the subscription that describes the account. An
+                    entitling App Store or Google Play subscription takes
+                    precedence over an unpaid Stripe row.
+                manage_via:
+                  type: string
+                  nullable: true
+                  enum: [web, app_store, google_play, null]
+                  description: Where the subscriber manages or cancels the subscription.
+                duplicate_subscriptions:
+                  type: boolean
+                  description: More than one paid source currently grants Pro.
+                store_account_token:
+                  type: string
+                  nullable: true
+                  format: uuid
+                  description: >-
+                    Account owner's token for App Store appAccountToken and Google
+                    Play obfuscatedAccountId. Null for sub-users and self-hosted servers.
+                store_environment:
+                  type: string
+                  enum: [production, sandbox]
+                  description: Present when a store subscription describes the account.
 
     ObjectDataResponse:
       type: object
