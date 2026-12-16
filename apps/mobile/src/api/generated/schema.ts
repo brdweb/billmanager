@@ -1225,6 +1225,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/google-play/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a Google Play purchase and record the subscription
+         * @description Send the Play Billing purchase token after a purchase or restore. The server reads the subscription from the Play Developer API, binds it to this account when its obfuscatedExternalAccountId is the account's `store_account_token`, and acknowledges it.
+         */
+        post: operations["verifyGooglePlayPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/google-play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive Google Play real-time developer notifications
+         * @description Pub/Sub push endpoint, authenticated with a Google-signed OIDC token.
+         */
+        post: operations["handleGooglePlayNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settlements": {
         parameters: {
             query?: never;
@@ -5315,6 +5355,148 @@ export interface operations {
                 };
             };
             /** @description Not configured, or Apple unavailable; Apple retries delivery */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                    };
+                };
+            };
+        };
+    };
+    verifyGooglePlayPurchase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    purchase_token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Verified store subscription state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreSubscriptionResponse"];
+                };
+            };
+            /** @description Not verifiable. `code` is `google_play_invalid_token`, `google_play_unknown_product` or `google_play_not_found`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Only the account owner can bind a purchase (`code` `owner_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The purchase belongs to another account (`code` `purchase_belongs_to_another_account`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Google Play could not be reached or the purchase could not be acknowledged (`code` `google_play_unavailable`); retry later. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Google Play billing is not configured on this server (`code` `store_billing_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    handleGooglePlayNotification: {
+        parameters: {
+            query?: never;
+            header: {
+                Authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    message: {
+                        /** Format: byte */
+                        data: string;
+                        messageId: string;
+                    };
+                    subscription?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Notification handled, ignored, or already handled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        received: boolean;
+                        duplicate?: boolean;
+                        ignored?: boolean;
+                    };
+                };
+            };
+            /** @description Malformed push message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                    };
+                };
+            };
+            /** @description Missing or invalid push authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                    };
+                };
+            };
+            /** @description Not configured, or Google Play unavailable; Pub/Sub retries delivery */
             503: {
                 headers: {
                     [name: string]: unknown;

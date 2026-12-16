@@ -30,7 +30,7 @@ from flask_talisman import Talisman
 from sqlalchemy import func, extract, desc, or_, text
 from sqlalchemy.exc import IntegrityError
 
-from services import app_store_service
+from services import app_store_service, google_play_service
 from services.store_billing import (
     StoreOwnershipError,
     find_store_subscription,
@@ -2424,6 +2424,120 @@ def app_store_webhook():
         record_notification_and_commit("app_store", event_id)
         return jsonify({"received": True, "ignored": True})
     duplicate = not record_notification_and_commit("app_store", event_id)
+    return jsonify({"received": True, "duplicate": duplicate})
+
+
+_GOOGLE_PLAY_VERIFY_ERRORS = {
+    "invalid_token": (400, "The purchase could not be verified."),
+    "unknown_product": (400, "This product is not a BillManager subscription."),
+    "not_found": (400, "Google Play has no subscription for this purchase."),
+    "unavailable": (502, "Google Play is unavailable. Please try again."),
+}
+
+
+def _acknowledge_google_play(row, needs_ack):
+    """Acknowledge an entitling purchase; False when Google Play must be retried."""
+    if not needs_ack or row.status not in ("active", "in_grace_period"):
+        return True
+    try:
+        google_play_service.acknowledge(row.product_id, row.store_key)
+    except google_play_service.GooglePlayError:
+        return False
+    return True
+
+
+@api_v2_bp.route("/billing/google-play/verify", methods=["POST"])
+@limiter.limit("30 per minute")
+@jwt_required
+def verify_google_play_purchase():
+    """Verify a Google Play purchase token and record the subscription."""
+    if not google_play_service.is_configured():
+        return jsonify(
+            {"success": False, "code": "store_billing_unavailable", "error": "Google Play billing is not available"}
+        ), 503
+    user, error = _store_purchase_owner()
+    if error:
+        return error
+    purchase_token = (request.get_json(silent=True) or {}).get("purchase_token")
+    try:
+        state, needs_ack = google_play_service.fetch_purchase(purchase_token)
+    except google_play_service.GooglePlayError as failure:
+        status_code, message = _GOOGLE_PLAY_VERIFY_ERRORS.get(failure.code, (400, "The purchase could not be verified."))
+        return jsonify({"success": False, "code": f"google_play_{failure.code}", "error": message}), status_code
+    row, error = _bind_store_state(user, state)
+    if error:
+        return error
+    if not _acknowledge_google_play(row, needs_ack):
+        return jsonify(
+            {
+                "success": False,
+                "code": "google_play_unavailable",
+                "error": "Google Play is unavailable. Please try again.",
+            }
+        ), 502
+    return jsonify({"success": True, "data": store_state_response(row)})
+
+
+@api_v2_bp.route("/webhooks/google-play", methods=["POST"])
+def google_play_webhook():
+    """Google Play real-time developer notifications (Pub/Sub push)."""
+    if not google_play_service.notifications_configured():
+        return jsonify({"error": "Google Play notifications are not configured"}), 503
+    try:
+        google_play_service.verify_push_authorization(request.headers.get("Authorization"))
+    except google_play_service.GooglePlayError:
+        return jsonify({"error": "Unauthorized"}), 401
+    try:
+        message_id, notification = google_play_service.decode_push_message(request.get_json(silent=True))
+    except google_play_service.GooglePlayError:
+        return jsonify({"error": "Invalid notification"}), 400
+    if notification_already_handled("google_play", message_id):
+        return jsonify({"received": True, "duplicate": True})
+
+    def ignore():
+        record_notification_and_commit("google_play", message_id)
+        return jsonify({"received": True, "ignored": True})
+
+    if notification.get("packageName") != google_play_service.GOOGLE_PLAY_PACKAGE_NAME:
+        return ignore()
+
+    voided = notification.get("voidedPurchaseNotification")
+    if isinstance(voided, dict):
+        row = find_store_subscription("google_play", voided.get("purchaseToken"), for_update=True)
+        if row is None:
+            return ignore()
+        row.status = "revoked"
+        duplicate = not record_notification_and_commit("google_play", message_id)
+        return jsonify({"received": True, "duplicate": duplicate})
+
+    subscription_notification = notification.get("subscriptionNotification")
+    if not isinstance(subscription_notification, dict):
+        return ignore()
+    try:
+        state, needs_ack = google_play_service.fetch_purchase(subscription_notification.get("purchaseToken"))
+    except google_play_service.GooglePlayError as failure:
+        if failure.code == "unavailable":
+            return jsonify({"error": "Google Play unavailable"}), 503
+        logger.warning("Ignoring Google Play notification: %s", failure.code)
+        return ignore()
+
+    existing = find_store_subscription("google_play", state.store_key)
+    if existing is None and state.replaces_key:
+        existing = find_store_subscription("google_play", state.replaces_key)
+    user = db.session.get(User, existing.user_id) if existing else user_for_account_token(state.account_token)
+    if user is None:
+        return ignore()
+    try:
+        row = upsert_store_subscription(user, state)
+        db.session.commit()
+    except StoreOwnershipError:
+        db.session.rollback()
+        logger.error("Google Play notification for a subscription bound to another account")
+        return ignore()
+    if not _acknowledge_google_play(row, needs_ack):
+        # State is saved; redelivery retries the acknowledgement.
+        return jsonify({"error": "Google Play unavailable"}), 503
+    duplicate = not record_notification_and_commit("google_play", message_id)
     return jsonify({"received": True, "duplicate": duplicate})
 
 
