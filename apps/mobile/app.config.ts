@@ -204,6 +204,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           },
         },
       ],
+      // App Store / Google Play subscriptions (docs/in-app-billing.md). Pin
+      // Google Play so release builds never select another Android store.
+      ['expo-iap', { android: { store: 'play' } }],
       'expo-localization',
       'expo-sharing',
       'expo-background-task',
