@@ -736,6 +736,10 @@ export interface SubscriptionStatus {
   in_trial?: boolean;
   trial_days_remaining?: number;
   days_until_renewal?: number;
+  provider?: 'stripe' | 'app_store' | 'google_play' | null;
+  manage_via?: 'web' | 'app_store' | 'google_play' | null;
+  duplicate_subscriptions?: boolean;
+  store_environment?: 'production' | 'sandbox';
 }
 
 export interface UsageInfo {
