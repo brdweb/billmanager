@@ -47,6 +47,42 @@ STRIPE_PRICES = {
     },
 }
 
+# App Store and Google Play products (docs/in-app-billing.md). Store prices
+# match STRIPE_PRICES and are set in App Store Connect / Play Console.
+APPLE_IAP_PRODUCTS = {
+    "pro": {
+        "monthly": os.environ.get("APPLE_IAP_PRODUCT_PRO_MONTHLY", "billmanager_pro_monthly"),
+        "annual": os.environ.get("APPLE_IAP_PRODUCT_PRO_ANNUAL", "billmanager_pro_annual"),
+    },
+}
+GOOGLE_PLAY_SUBSCRIPTION_ID = os.environ.get("GOOGLE_PLAY_SUBSCRIPTION_ID", "billmanager_pro")
+GOOGLE_PLAY_BASE_PLANS = {
+    "pro": {
+        "monthly": os.environ.get("GOOGLE_PLAY_BASE_PLAN_PRO_MONTHLY", "monthly"),
+        "annual": os.environ.get("GOOGLE_PLAY_BASE_PLAN_PRO_ANNUAL", "annual"),
+    },
+}
+
+
+def get_store_plan(provider: str, product_id: str, base_plan_id: str = None):
+    """Map a store product (and Google base plan) to (tier, interval), or None."""
+    if provider == "app_store":
+        for tier, intervals in APPLE_IAP_PRODUCTS.items():
+            for interval, configured in intervals.items():
+                if configured and configured == product_id:
+                    return tier, interval
+        return None
+    if provider == "google_play":
+        if not product_id or product_id != GOOGLE_PLAY_SUBSCRIPTION_ID:
+            return None
+        for tier, intervals in GOOGLE_PLAY_BASE_PLANS.items():
+            for interval, configured in intervals.items():
+                if configured and configured == base_plan_id:
+                    return tier, interval
+        return None
+    return None
+
+
 # Tier limits for feature gating (SaaS mode only)
 TIER_LIMITS = {
     "free": {
