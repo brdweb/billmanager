@@ -38,6 +38,7 @@ from models import (
     Payment,
     RefreshToken,
     Subscription,
+    StoreSubscription,
     StripeWebhookEvent,
     UserInvite,
     UserDevice,
@@ -1073,10 +1074,47 @@ def get_user_effective_tier(user):
     if not is_saas():
         return "pro"
 
+    if any(store.entitles_pro for store in user.store_subscriptions):
+        return "pro"
+
     if not user.subscription:
         return "free"
 
     return user.subscription.effective_tier
+
+
+def _entitling_store_subscription(user):
+    """The store subscription currently granting Pro, latest expiry first."""
+    active = [store for store in user.store_subscriptions if store.entitles_pro]
+    if not active:
+        return None
+    return max(active, key=lambda store: store.expires_at)
+
+
+def _has_paid_stripe_subscription(subscription):
+    """A Stripe subscription that is billing (not a local trial row)."""
+    return bool(
+        subscription
+        and subscription.stripe_subscription_id
+        and subscription.status == "active"
+        and subscription.effective_tier == "pro"
+    )
+
+
+def _ensure_store_account_token(user):
+    """Return the account's store token, creating it once without races."""
+    if user.store_account_token:
+        return user.store_account_token
+    db.session.execute(
+        text(
+            "UPDATE users SET store_account_token = :token "
+            "WHERE id = :user_id AND store_account_token IS NULL"
+        ),
+        {"token": str(uuid.uuid4()), "user_id": user.id},
+    )
+    db.session.commit()
+    db.session.refresh(user)
+    return user.store_account_token
 
 
 def check_tier_limit(user, feature: str) -> tuple[bool, dict]:
@@ -1947,6 +1985,17 @@ def create_checkout():
             {"success": False, "error": "You already have an active subscription"}
         ), 400
 
+    # An App Store or Google Play subscription already grants Pro; a Stripe
+    # checkout would bill the same account twice.
+    if _entitling_store_subscription(user):
+        return jsonify(
+            {
+                "success": False,
+                "code": "subscription_active_elsewhere",
+                "error": "You already have an active subscription through an app store.",
+            }
+        ), 409
+
     # A stored Stripe subscription that is not terminal (past_due, unpaid,
     # incomplete, paused, ...) must be resolved first. A second checkout would
     # charge again and could not replace it. Clients localize by `code`; the
@@ -2110,10 +2159,65 @@ def change_plan():
     )
 
 
+STORE_MANAGEMENT = {"app_store": "app_store", "google_play": "google_play"}
+
+
+def _store_billing_fields(user, subscription):
+    """Provider-neutral fields shared by every billing status response."""
+    store = _entitling_store_subscription(user)
+    stripe_paid = _has_paid_stripe_subscription(subscription)
+    if store:
+        provider = store.provider
+        manage_via = STORE_MANAGEMENT[store.provider]
+    elif subscription and subscription.stripe_subscription_id:
+        provider = "stripe"
+        manage_via = "web"
+    else:
+        provider = None
+        manage_via = None
+    active_sources = int(stripe_paid) + sum(
+        1 for item in user.store_subscriptions if item.entitles_pro
+    )
+    account_token = (
+        _ensure_store_account_token(user) if is_saas() and user.is_account_owner else None
+    )
+    fields = {
+        "provider": provider,
+        "manage_via": manage_via,
+        "duplicate_subscriptions": active_sources > 1,
+        "store_account_token": account_token,
+    }
+    return fields, store
+
+
+def _store_status_payload(store):
+    """Billing status for an account whose Pro comes from a store subscription."""
+    from config import get_tier_limits
+
+    expires = store.expires_at
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    expires_naive = expires.replace(tzinfo=None) if expires.tzinfo else expires
+    return {
+        "status": "active",
+        "has_subscription": True,
+        "is_active": True,
+        "is_trialing": False,
+        "is_trial_expired": False,
+        "tier": "pro",
+        "effective_tier": "pro",
+        "billing_interval": store.billing_interval,
+        "limits": get_tier_limits("pro"),
+        "current_period_end": expires.isoformat(),
+        "cancel_at_period_end": store.auto_renew is False,
+        "days_until_renewal": max(0, (expires_naive - now).days),
+        "store_environment": store.environment,
+    }
+
+
 @api_v2_bp.route("/billing/status", methods=["GET"])
 @jwt_required
 def billing_status():
-    """Get current subscription status."""
+    """Get current subscription status from Stripe and store subscriptions."""
     from config import get_tier_limits
 
     user = db.session.get(User, g.jwt_user_id)
@@ -2121,59 +2225,56 @@ def billing_status():
         return jsonify({"success": False, "error": "User not found"}), 404
 
     subscription = user.subscription
+    store_fields, store = _store_billing_fields(user, subscription)
 
     if not subscription:
-        return jsonify(
-            {
-                "success": True,
-                "data": {
-                    "status": "none",
-                    "has_subscription": False,
-                    "can_manage_subscription": False,
-                    "is_active": False,
-                    "is_trialing": False,
-                    "tier": "free",
-                    "effective_tier": "free",
-                    "limits": get_tier_limits("free"),
-                    "trial_ends_at": user.trial_ends_at.isoformat()
-                    if user.trial_ends_at
-                    else None,
-                },
-            }
-        )
-
-    effective_tier = subscription.effective_tier
-
-    return jsonify(
-        {
-            "success": True,
-            "data": {
-                "status": subscription.status,
-                "has_subscription": True,
-                "can_manage_subscription": _can_manage_subscription(user, subscription),
-                "is_active": subscription.is_active,
-                "is_trialing": subscription.is_trialing,
-                "is_trial_expired": subscription.is_trial_expired,
-                "plan": subscription.plan,
-                "tier": subscription.tier,
-                "effective_tier": effective_tier,
-                "billing_interval": subscription.billing_interval,
-                "limits": get_tier_limits(effective_tier),
-                "trial_ends_at": subscription.trial_ends_at.isoformat()
-                if subscription.trial_ends_at
-                else None,
-                "trial_days_remaining": subscription.trial_days_remaining,
-                "current_period_end": subscription.current_period_end.isoformat()
-                if subscription.current_period_end
-                else None,
-                "canceled_at": subscription.canceled_at.isoformat()
-                if subscription.canceled_at
-                else None,
-                "cancel_at_period_end": subscription.cancel_at_period_end,
-                "days_until_renewal": subscription.days_until_renewal,
-            },
+        data = {
+            "status": "none",
+            "has_subscription": False,
+            "can_manage_subscription": False,
+            "is_active": False,
+            "is_trialing": False,
+            "tier": "free",
+            "effective_tier": "free",
+            "limits": get_tier_limits("free"),
+            "trial_ends_at": user.trial_ends_at.isoformat()
+            if user.trial_ends_at
+            else None,
         }
-    )
+    else:
+        effective_tier = subscription.effective_tier
+        data = {
+            "status": subscription.status,
+            "has_subscription": True,
+            "can_manage_subscription": _can_manage_subscription(user, subscription),
+            "is_active": subscription.is_active,
+            "is_trialing": subscription.is_trialing,
+            "is_trial_expired": subscription.is_trial_expired,
+            "plan": subscription.plan,
+            "tier": subscription.tier,
+            "effective_tier": effective_tier,
+            "billing_interval": subscription.billing_interval,
+            "limits": get_tier_limits(effective_tier),
+            "trial_ends_at": subscription.trial_ends_at.isoformat()
+            if subscription.trial_ends_at
+            else None,
+            "trial_days_remaining": subscription.trial_days_remaining,
+            "current_period_end": subscription.current_period_end.isoformat()
+            if subscription.current_period_end
+            else None,
+            "canceled_at": subscription.canceled_at.isoformat()
+            if subscription.canceled_at
+            else None,
+            "cancel_at_period_end": subscription.cancel_at_period_end,
+            "days_until_renewal": subscription.days_until_renewal,
+        }
+
+    # A paid Stripe subscription keeps describing the account; otherwise an
+    # entitling store subscription does (including over a local trial row).
+    if store and not _has_paid_stripe_subscription(subscription):
+        data.update(_store_status_payload(store))
+    data.update(store_fields)
+    return jsonify({"success": True, "data": data})
 
 
 # Stripe subscription statuses that can never bill or become active again.
