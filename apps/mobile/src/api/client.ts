@@ -2,7 +2,7 @@ import axios, { AxiosInstance, AxiosError, Method } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { requestSecurityConfirmation } from '../services/securityConfirmation';
-import { ApiResponse, LoginResponse, Bill, Payment, SyncResponse, SyncPushRequest, SyncPushResponse, DeviceInfo, MonthlyStats, DatabaseInfo, AdminUser, Invitation, DatabaseWithAccess, User, SubscriptionStatus, BillingUsage, BillShare, SharedBill, PendingShare, UserSearchResult, SettlementsResponse } from '../types';
+import { ApiResponse, LoginResponse, Bill, Payment, SyncResponse, SyncPushRequest, SyncPushResponse, DeviceInfo, MonthlyStats, DatabaseInfo, AdminUser, Invitation, DatabaseWithAccess, User, SubscriptionStatus, StoreSubscriptionState, BillingUsage, BillShare, SharedBill, PendingShare, UserSearchResult, SettlementsResponse } from '../types';
 import {
   PersistedServerProfile,
   ServerProfileStore,
@@ -2043,6 +2043,24 @@ export class BillManagerApi {
         tier,
         interval,
       }, this.authenticationRequestConfig(binding));
+      return response.data;
+    } catch (error) {
+      return this.handleError(error);
+    }
+  }
+
+  /** Hand App Store / Google Play proof of purchase to the server, which records the subscription. */
+  async verifyStorePurchase(
+    request: { path: '/billing/app-store/verify' | '/billing/google-play/verify'; body: Record<string, string> },
+    requestedScope?: AuthSessionScope,
+  ): Promise<ApiResponse<StoreSubscriptionState>> {
+    try {
+      const binding = await this.authenticationBinding(requestedScope);
+      const response = await this.client.post<ApiResponse<StoreSubscriptionState>>(
+        request.path,
+        request.body,
+        this.authenticationRequestConfig(binding),
+      );
       return response.data;
     } catch (error) {
       return this.handleError(error);

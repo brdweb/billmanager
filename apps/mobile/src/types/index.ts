@@ -191,6 +191,21 @@ export interface SubscriptionStatus {
   is_trialing?: boolean;
   is_trial_expired?: boolean;
   trial_days_remaining?: number;
+  /** Source of the subscription that describes the account. */
+  provider?: 'stripe' | 'app_store' | 'google_play' | null;
+  /** Where the subscriber manages or cancels it. */
+  manage_via?: 'web' | 'app_store' | 'google_play' | null;
+  duplicate_subscriptions?: boolean;
+  /** Account owner's appAccountToken / obfuscatedAccountId for store purchases. */
+  store_account_token?: string | null;
+}
+
+export interface StoreSubscriptionState {
+  provider: 'app_store' | 'google_play';
+  status: string;
+  entitled: boolean;
+  billing_interval?: 'monthly' | 'annual' | null;
+  expires_at?: string | null;
 }
 
 export interface UsageItem {
