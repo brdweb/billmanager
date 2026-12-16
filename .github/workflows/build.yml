@@ -22,7 +22,8 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:17-alpine
+        # Docker Hub rate-limits shared runner IPs (HTTP 429); ECR Public mirrors the official image.
+        image: public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: billsuser
           POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
