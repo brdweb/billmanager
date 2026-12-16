@@ -238,3 +238,35 @@ it('offers purchase only to the account owner, who alone can cancel in the billi
   expect(screen.queryByTestId('pro-renewal-disclosure')).toBeNull();
   expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
 });
+it.each([
+  ['app_store', 'Manage in the App Store', 'https://apps.apple.com/account/subscriptions',
+    'Your subscription is billed through the App Store. Manage or cancel it in your Apple account settings.'],
+  ['google_play', 'Manage in Google Play', 'https://play.google.com/store/account/subscriptions',
+    'Your subscription is billed through Google Play. Manage or cancel it in your Google Play account.'],
+])('sends %s subscribers to the store and never offers checkout', async (provider, action, url, message) => {
+  mocks.getSubscriptionStatus.mockResolvedValue({ ...paidPro, provider, manage_via: provider, can_manage_subscription: false });
+  show();
+  expect(await screen.findByRole('link', { name: action })).toHaveAttribute('href', url);
+  expect(screen.getByText(message)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Get Pro' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Manage Subscription' })).not.toBeInTheDocument();
+});
+it('warns when more than one paid subscription is active', async () => {
+  mocks.getSubscriptionStatus.mockResolvedValue({
+    ...paidPro, provider: 'google_play', manage_via: 'google_play', duplicate_subscriptions: true, can_manage_subscription: true,
+  });
+  show();
+  expect(await screen.findByText(
+    'You are paying for more than one BillManager subscription. Cancel the one you do not need so you are not billed twice.'
+  )).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Manage Subscription' })).toBeInTheDocument();
+});
+it('localizes the checkout refusal for a subscription bought in an app store', async () => {
+  const user = userEvent.setup();
+  mocks.createCheckoutSession.mockRejectedValue(Object.assign(new Error('Server English refusal'), { code: 'subscription_active_elsewhere' }));
+  show();
+  await user.click(await screen.findByRole('button', { name: 'Get Pro' }));
+  expect(await screen.findByText(
+    'You already subscribe through an app store. Manage that subscription there instead of starting a new one.'
+  )).toBeInTheDocument();
+});

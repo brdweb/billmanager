@@ -948,7 +948,13 @@
     "portalFailedDefault": "Failed to open billing portal",
     "portalFailedRetryDefault": "Failed to open billing portal",
     "checkoutNeedsAttentionPortal": "Your current subscription needs attention. Manage it in the billing portal instead of starting a new subscription.",
-    "checkoutNeedsAttention": "Your current subscription needs attention and must be resolved before you can start a new subscription."
+    "checkoutNeedsAttention": "Your current subscription needs attention and must be resolved before you can start a new subscription.",
+    "storeManagedAppStore": "Your subscription is billed through the App Store. Manage or cancel it in your Apple account settings.",
+    "storeManagedGooglePlay": "Your subscription is billed through Google Play. Manage or cancel it in your Google Play account.",
+    "manageInAppStore": "Manage in the App Store",
+    "manageInGooglePlay": "Manage in Google Play",
+    "duplicateSubscriptions": "You are paying for more than one BillManager subscription. Cancel the one you do not need so you are not billed twice.",
+    "checkoutActiveElsewhere": "You already subscribe through an app store. Manage that subscription there instead of starting a new one."
   },
   "analyticsPage": {
     "title": "Analytics",
