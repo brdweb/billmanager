@@ -128,7 +128,9 @@ for family in iphone ipad; do
   printf 'QA phase: install (%s)\n' "$family"
   xcrun simctl install "$simulator_id" "$app"
   printf 'QA phase: Maestro anonymous auth-entry smoke (%s)\n' "$family"
-  maestro --device "$simulator_id" test .maestro/ios/auth-entry.yaml \
+  # A freshly booted iPad can take longer than Maestro's default to start its XCTest driver;
+  # use the same allowance as authenticated store capture.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 maestro --device "$simulator_id" test .maestro/ios/auth-entry.yaml \
     --format JUNIT --output "$device_output/maestro.xml" \
     --test-output-dir "$device_output/screenshots" --debug-output "$device_output/maestro-debug"
   xcrun simctl shutdown "$simulator_id"

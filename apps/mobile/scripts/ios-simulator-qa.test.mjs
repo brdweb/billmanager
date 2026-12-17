@@ -80,7 +80,7 @@ describe('credential-free iOS Simulator lane boundaries', () => {
     expect(commands.some(command => command.inputText)).toBe(false);
     expect(commands.filter(command => command.tapOn).map(command => command.tapOn.text))
       .toEqual(['Forgot password?', 'Back to sign in']);
-    expect(script).toContain('test .maestro/ios/auth-entry.yaml');
+    expect(script).toContain('MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 maestro --device "$simulator_id" test .maestro/ios/auth-entry.yaml');
     expect(script).toContain('for family in iphone ipad; do');
     expect(script).toContain('node scripts/ios-qa-devices.mjs');
     expect(script.match(/xcodebuild -workspace/g)).toHaveLength(1);
