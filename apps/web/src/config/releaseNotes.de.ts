@@ -2,6 +2,20 @@ import type { ReleaseNote } from './releaseNotes';
 
 export const germanReleaseNotes: ReleaseNote[] = [
   {
+    version: '4.14.0',
+    date: '2026-12-17',
+    title: 'Pro über den App Store und Google Play',
+    sections: [
+      { heading: 'Neue Funktionen', items: [
+        'Ein Pro-Abo aus der iOS-App, der Android-App oder von der Website schaltet Pro jetzt überall frei.',
+        'Die Abrechnungsseite zeigt, wenn Ihr Abo im App Store oder bei Google Play verwaltet wird, mit einem Link zur Verwaltung dort.',
+      ] },
+      { heading: 'Fehlerbehebungen', items: [
+        'Der Server stellt seine Datenbankverbindungen nach einem Datenbankneustart wieder her, statt Fehler zurückzugeben.',
+      ] },
+    ],
+  },
+  {
     version: '4.13.9',
     date: '2026-12-08',
     title: 'Passkey-Korrektur und Sicherheitsupdates',
