@@ -26,6 +26,7 @@ import {
 } from './models';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import StatusBarScrim from '../../design/StatusBarScrim';
 
 export interface CollaborationScreenProps {
   model: CollaborationViewModel;
@@ -216,6 +217,7 @@ export default function CollaborationScreen({ model, actions, platform = Platfor
           </>
         )}
       </ScrollView>
+      <StatusBarScrim platform={platform} color={theme.colors.background} />
     </View>
   );
 }

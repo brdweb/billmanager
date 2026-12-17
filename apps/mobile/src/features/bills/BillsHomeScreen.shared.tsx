@@ -32,6 +32,7 @@ import SegmentedControl from '../../components/adaptive/SegmentedControl';
 import { AdaptivePlatform, typography } from '../../design/tokens';
 import { useAdaptiveLayout } from '../../design/useAdaptiveLayout';
 import { useAdaptiveTheme } from '../../design/useAdaptiveTheme';
+import StatusBarScrim from '../../design/StatusBarScrim';
 import { formatCurrency } from '../../i18n/format';
 import { PreviewBill, PreviewBillIcon } from '../previewData';
 import { useBillPresentation } from '../useBillPresentation';
@@ -219,6 +220,7 @@ export function BillsHomeScreenView({ platform }: BillsHomeScreenViewProps) {
           </Pressable>
         </View>
       </ScrollView>
+      <StatusBarScrim platform={platform} color={theme.colors.background} />
 
       <FloatingAddAction onPress={addBill} label={t('mobileCore.common.addBill')} />
       <BucketPicker

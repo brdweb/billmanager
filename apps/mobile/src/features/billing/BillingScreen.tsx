@@ -27,6 +27,7 @@ import {
 } from './models';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import StatusBarScrim from '../../design/StatusBarScrim';
 
 function localizedSubscriptionState(t: TFunction, state: SubscriptionState): string {
   const key: Record<SubscriptionState, string> = {
@@ -220,6 +221,7 @@ export default function BillingScreen({ model, actions, platform = Platform.OS =
           </>
         ) : null}
       </ScrollView>
+      <StatusBarScrim platform={platform} color={theme.colors.background} />
     </View>
   );
 }
