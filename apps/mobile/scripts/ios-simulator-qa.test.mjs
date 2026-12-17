@@ -22,11 +22,17 @@ describe('credential-free iOS Simulator lane boundaries', () => {
     expect(job['timeout-minutes']).toBe(150);
     expect(JSON.stringify(workflow)).not.toMatch(/eas-cli|workflow_call/);
     expect(workflow.on.workflow_dispatch.inputs.authenticated.default).toBe(false);
-    expect(job.environment).toBe("${{ inputs.authenticated && 'ios-production' || '' }}");
+    expect(workflow.on.workflow_dispatch.inputs.purchase_screen.default).toBe(false);
+    expect(job.environment).toBe("${{ (inputs.authenticated || inputs.purchase_screen) && 'ios-production' || '' }}");
     const secretSteps = job.steps.filter(step => JSON.stringify(step).includes('secrets.'));
-    expect(secretSteps).toHaveLength(1);
-    expect(secretSteps[0].if).toBe('inputs.authenticated');
-    expect(secretSteps[0].name).toBe('Capture private synthetic reviewer screens');
+    expect(secretSteps.map(step => [step.name, step.if])).toEqual([
+      ['Capture private synthetic reviewer screens', 'inputs.authenticated'],
+      ['Capture the App Review purchase screen', 'inputs.purchase_screen'],
+    ]);
+    expect(Object.keys(secretSteps[1].env).filter(key => JSON.stringify(secretSteps[1].env[key]).includes('secrets.'))).toEqual(['QA_EXPIRED_REVIEWER_PASSWORD']);
+    // The store fixture is built in only for the purchase capture, which refuses a reused archive.
+    expect(job.env.EXPO_PUBLIC_STORE_CAPTURE_FIXTURE).toBe("${{ inputs.purchase_screen && '1' || '0' }}");
+    expect(secretSteps[1].run).toContain('[[ -z "$PINNED_RUN_ID" ]]');
     expect(job.steps.find(step => step.uses?.startsWith('actions/upload-artifact')).with.path).not.toMatch(/private|debug|simulator\.log|final-screen/);
     // The only failure diagnostic uploaded is the age-encrypted archive, gated by the recipient variable.
     expect(job.steps.find(step => step.uses?.startsWith('actions/upload-artifact')).with.path).toContain('billmanager-ios-qa/sealed-capture-failure.tar.age');
@@ -121,6 +127,8 @@ it('prepares devices without credentials before private capture and always clean
   expect(prepare).toBeLessThan(capture);
   expect(JSON.stringify(steps[prepare])).not.toMatch(/secrets\.|QA_REVIEWER_PASSWORD/);
   const cleanup = steps.find(step => step.name === 'Shut down only task Simulator devices');
-  expect(cleanup.if).toBe('always() && inputs.authenticated');
+  const purchase = steps.findIndex(step => step.env?.QA_EXPIRED_REVIEWER_PASSWORD);
+  expect(prepare).toBeLessThan(purchase);
+  expect(cleanup.if).toBe('always() && (inputs.authenticated || inputs.purchase_screen)');
   expect(cleanup.run).toContain('--cleanup');
 });
