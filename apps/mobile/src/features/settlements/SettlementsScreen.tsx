@@ -18,6 +18,7 @@ import { AdaptivePlatform, typography } from '../../design/tokens';
 import { useAdaptiveLayout } from '../../design/useAdaptiveLayout';
 import { useAndroidTopInset } from '../../design/useAndroidTopInset';
 import { useAdaptiveTheme } from '../../design/useAdaptiveTheme';
+import StatusBarScrim from '../../design/StatusBarScrim';
 import { SettlementPersonRollup, SettlementsActions, SettlementsViewModel } from './models';
 import { useTranslation } from 'react-i18next';
 
@@ -182,6 +183,7 @@ export default function SettlementsScreen({ model, actions, platform = Platform.
           </AdaptiveSurface>
         )}
       </ScrollView>
+      <StatusBarScrim platform={platform} color={theme.colors.background} />
     </View>
   );
 }

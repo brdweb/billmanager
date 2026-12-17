@@ -27,6 +27,7 @@ import SectionHeader from '../../components/adaptive/SectionHeader';
 import { typography } from '../../design/tokens';
 import { useAdaptiveLayout } from '../../design/useAdaptiveLayout';
 import { useAdaptiveTheme } from '../../design/useAdaptiveTheme';
+import StatusBarScrim from '../../design/StatusBarScrim';
 import { formatCurrency, formatDate } from '../../i18n/format';
 import type { PreviewBill, PreviewBillIcon } from '../previewData';
 import { useBillPresentation } from '../useBillPresentation';
@@ -275,6 +276,7 @@ export default function HomeScreen() {
           {t('mobileCore.home.pullToRefresh')}
         </Text>
       </ScrollView>
+      <StatusBarScrim platform="ios" color={theme.colors.background} />
       <BucketPicker
         platform="ios"
         visible={bucketPickerVisible}

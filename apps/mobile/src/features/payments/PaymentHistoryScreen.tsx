@@ -32,6 +32,7 @@ import { AdaptivePlatform, typography } from '../../design/tokens';
 import { useAdaptiveLayout } from '../../design/useAdaptiveLayout';
 import { useAndroidTopInset } from '../../design/useAndroidTopInset';
 import { useAdaptiveTheme } from '../../design/useAdaptiveTheme';
+import StatusBarScrim from '../../design/StatusBarScrim';
 import {
   PaymentExportFormat,
   PaymentFilterKind,
@@ -411,6 +412,7 @@ export default function PaymentHistoryScreen({
         ) : <View style={styles.footerSpace} />}
         refreshControl={<RefreshControl refreshing={Boolean(model.refreshing)} onRefresh={actions.onRefresh} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}
       />
+      <StatusBarScrim platform={platform} color={theme.colors.background} />
     </View>
   );
 }

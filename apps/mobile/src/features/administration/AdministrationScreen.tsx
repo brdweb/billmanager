@@ -27,6 +27,7 @@ import {
   AdministrationViewModel,
 } from './models';
 import { useTranslation } from 'react-i18next';
+import StatusBarScrim from '../../design/StatusBarScrim';
 
 export interface AdministrationScreenProps {
   model: AdministrationViewModel;
@@ -194,6 +195,7 @@ export default function AdministrationScreen({ model, actions, platform = Platfo
 
         <Text style={[typography.caption, styles.auditCopy, { color: theme.colors.textMuted }]}>{t('mobileParity.administration.audit')}</Text>
       </ScrollView>
+      <StatusBarScrim platform={platform} color={theme.colors.background} />
     </View>
   );
 }

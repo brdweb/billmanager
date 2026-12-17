@@ -26,6 +26,7 @@ import { AdaptivePlatform, typography } from '../../design/tokens';
 import { useAdaptiveLayout } from '../../design/useAdaptiveLayout';
 import { useAndroidTopInset } from '../../design/useAndroidTopInset';
 import { useAdaptiveTheme } from '../../design/useAdaptiveTheme';
+import StatusBarScrim from '../../design/StatusBarScrim';
 import {
   AnalyticsActions,
   AnalyticsBreakdownItem,
@@ -312,6 +313,7 @@ export default function AnalyticsScreen({
           ))}
         </AdaptiveSurface>
       </ScrollView>
+      <StatusBarScrim platform={platform} color={theme.colors.background} />
       <Modal
         visible={model.yearPickerVisible}
         transparent={platform !== 'ios'}
