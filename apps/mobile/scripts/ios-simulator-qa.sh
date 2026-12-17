@@ -20,6 +20,8 @@ trap finish EXIT
 
 [[ "${BILLMANAGER_DEVELOPMENT_BUILD:-}" == false ]]
 [[ "${EXPO_PUBLIC_DESIGN_PREVIEW:-}" == 0 ]]
+# 1 only for the purchase-screen capture: a fixture stands in for StoreKit (captureStoreAdapter.ts).
+[[ "${EXPO_PUBLIC_STORE_CAPTURE_FIXTURE:-0}" =~ ^[01]$ ]]
 [[ "${SENTRY_DISABLE_AUTO_UPLOAD:-}" == true ]]
 [[ -z "${SENTRY_DSN:-}${SENTRY_AUTH_TOKEN:-}${EXPO_TOKEN:-}" ]]
 [[ "$(uname -s)" == Darwin ]]
@@ -103,6 +105,7 @@ fs.writeFileSync(`${output}/manifest.json`, JSON.stringify({
   captureDevices:JSON.parse(fs.readFileSync(`${output}/selected-devices.json`,'utf8')),
   binaryArchitectures:fs.readFileSync(`${output}/binary-architectures.txt`,'utf8').trim().split(/\s+/),
   productionTransport:true, signing:false, designPreview:false,
+  storeCaptureFixture:process.env.EXPO_PUBLIC_STORE_CAPTURE_FIXTURE === '1',
   generatedOtaEnabled:false, sentryUploadEnabled:false, sentryDsnConfigured:false,
   appArchiveSha256:hash(`${output}/BillManager-simulator.app.zip`),
   embeddedJavaScriptSha256:hash(`${app}/main.jsbundle`),

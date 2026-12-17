@@ -7,6 +7,10 @@ on:
         description: Capture synthetic reviewer screens (requires production approval)
         type: boolean
         default: false
+      purchase_screen:
+        description: Capture the App Review purchase screen with the expired reviewer (requires production approval)
+        type: boolean
+        default: false
       pinned_run_id:
         description: Optional earlier manual main run ID whose verified native archive to reuse for authenticated capture (empty builds fresh)
         type: string
@@ -26,11 +30,13 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 150
-    environment: ${{ inputs.authenticated && 'ios-production' || '' }}
+    environment: ${{ (inputs.authenticated || inputs.purchase_screen) && 'ios-production' || '' }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       BILLMANAGER_DEVELOPMENT_BUILD: 'false'
       EXPO_PUBLIC_DESIGN_PREVIEW: '0'
+      # Only the purchase-screen capture builds with the StoreKit stand-in (captureStoreAdapter.ts).
+      EXPO_PUBLIC_STORE_CAPTURE_FIXTURE: ${{ inputs.purchase_screen && '1' || '0' }}
       EXPO_NO_DOTENV: '1'
       EXPO_NO_TELEMETRY: '1'
       SENTRY_DSN: ''
@@ -60,7 +66,7 @@ jobs:
         run: |
           npm run i18n:check
           npm run maestro:validate
-          npm test -- scripts/ios-simulator-qa.test.mjs scripts/ios-simulated-entitlements.test.mjs scripts/ios-qa-devices.test.mjs scripts/ios-store-capture.test.mjs scripts/ios-qa-reuse.test.mjs scripts/ios-simulator-readiness.test.mjs
+          npm test -- scripts/ios-simulator-qa.test.mjs scripts/ios-simulated-entitlements.test.mjs scripts/ios-qa-devices.test.mjs scripts/ios-store-capture.test.mjs scripts/ios-purchase-capture.test.mjs scripts/ios-qa-reuse.test.mjs scripts/ios-simulator-readiness.test.mjs
       - name: Install verified Maestro CLI
         env:
           MAESTRO_VERSION: 2.12.0
@@ -102,14 +108,14 @@ jobs:
       - name: Build and exercise the native Simulator app
         if: inputs.pinned_run_id == ''
         env:
-          IOS_QA_AUTHENTICATED: ${{ inputs.authenticated }}
+          IOS_QA_AUTHENTICATED: ${{ inputs.authenticated || inputs.purchase_screen }}
         run: bash apps/mobile/scripts/ios-simulator-qa.sh
       - name: Prepare both Simulator devices without reviewer credentials
-        if: inputs.authenticated
+        if: inputs.authenticated || inputs.purchase_screen
         working-directory: apps/mobile
         run: node scripts/ios-simulator-readiness.mjs
       - name: Install verified age for sealed failure diagnostics
-        if: inputs.authenticated && vars.QA_DIAGNOSTICS_AGE_RECIPIENT != ''
+        if: (inputs.authenticated || inputs.purchase_screen) && vars.QA_DIAGNOSTICS_AGE_RECIPIENT != ''
         # Optional: without age the capture still runs and reports encrypt_failed.
         continue-on-error: true
         env:
@@ -134,8 +140,20 @@ jobs:
         run: |
           set +x
           printf '%s' "$QA_REVIEWER_PASSWORD" | env -u QA_REVIEWER_PASSWORD node scripts/ios-store-capture.mjs
+      - name: Capture the App Review purchase screen
+        if: inputs.purchase_screen
+        working-directory: apps/mobile
+        env:
+          QA_EXPIRED_REVIEWER_PASSWORD: ${{ secrets.QA_EXPIRED_REVIEWER_PASSWORD }}
+          QA_DIAGNOSTICS_AGE_RECIPIENT: ${{ vars.QA_DIAGNOSTICS_AGE_RECIPIENT }}
+          PINNED_RUN_ID: ${{ inputs.pinned_run_id }}
+        run: |
+          set +x
+          # A reused archive was not built with the store fixture.
+          [[ -z "$PINNED_RUN_ID" ]]
+          printf '%s' "$QA_EXPIRED_REVIEWER_PASSWORD" | env -u QA_EXPIRED_REVIEWER_PASSWORD node scripts/ios-purchase-capture.mjs
       - name: Shut down only task Simulator devices
-        if: always() && inputs.authenticated
+        if: always() && (inputs.authenticated || inputs.purchase_screen)
         working-directory: apps/mobile
         run: node scripts/ios-simulator-readiness.mjs --cleanup
       - name: Upload bounded native QA evidence
@@ -149,6 +167,7 @@ jobs:
             ${{ runner.temp }}/billmanager-ios-qa/result.json
             ${{ runner.temp }}/billmanager-ios-qa/selected-devices.json
             ${{ runner.temp }}/billmanager-ios-qa/store-capture.json
+            ${{ runner.temp }}/billmanager-ios-qa/purchase-capture.json
             ${{ runner.temp }}/billmanager-ios-qa/sealed-capture-failure.tar.age
             ${{ runner.temp }}/billmanager-ios-qa/simulator-readiness.json
             ${{ runner.temp }}/billmanager-ios-qa/simulator-cleanup.json

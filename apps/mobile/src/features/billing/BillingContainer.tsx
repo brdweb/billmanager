@@ -13,10 +13,14 @@ import BillingScreen from './BillingScreen';
 import type { SubscriptionState } from './models';
 import { proPlans } from './pricing';
 import { expoIapAdapter } from './expoIapAdapter';
+import { selectStoreAdapter } from './captureStoreAdapter';
 import { storeManagement, storePlatform, type StoreInterval } from './storeBilling';
 import { startStoreSession, type StoreOffers, type StoreResult, type StoreSession } from './storeSession';
 import { useActionScope } from '../useActionScope';
 import { useTranslation } from 'react-i18next';
+
+// The Simulator QA build swaps in a fixture to photograph the purchase screen (captureStoreAdapter.ts).
+const storeAdapter = selectStoreAdapter(process.env.EXPO_PUBLIC_STORE_CAPTURE_FIXTURE, expoIapAdapter);
 
 export const LEGAL_URLS = {
   terms: 'https://billmanager.app/terms',
@@ -85,7 +89,7 @@ export default function BillingContainer() {
   React.useEffect(() => {
     if (!storeAvailable || !platform) return undefined;
     const scope = requestedScope;
-    const session = startStoreSession(platform, expoIapAdapter, {
+    const session = startStoreSession(platform, storeAdapter, {
       isActive: () => isCurrentRef.current(),
       verify: async (request) => {
         if (!await api.isPrincipalScopeAuthenticated(scope)) return { success: false, httpStatus: 401 };

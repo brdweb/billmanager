@@ -65,8 +65,8 @@ export async function verifyDemo(password, request = fetch) {
   }
 }
 
-const absentAuth = [{ assertNotVisible: { id: 'auth-login-screen' } }, { assertNotVisible: { text: '^Password$' } }];
-const wait = text => ({ extendedWaitUntil: { visible: { text }, timeout: 30000 } });
+export const absentAuth = [{ assertNotVisible: { id: 'auth-login-screen' } }, { assertNotVisible: { text: '^Password$' } }];
+export const wait = text => ({ extendedWaitUntil: { visible: { text }, timeout: 30000 } });
 // iOS 26 asks "Open in “BillManager”?" for every simctl custom-scheme link and offers
 // to save the reviewer password after sign-in. Both are system prompts over the app;
 // tapping only their exact confirm/decline labels keeps the app itself read-only.
@@ -83,7 +83,7 @@ export const SIGNED_IN_BILLS = { retry: { maxRetries: 3, commands: [DECLINE_SAVE
 // 41713365017 stayed on Home), so each relaunch waits for the signed-in Home title first.
 export const APP_READY = { extendedWaitUntil: { visible: { text: '^Overview$' }, timeout: 60000 } };
 export const RELAUNCH_SIGNED_IN = [DECLINE_SAVE_PASSWORD, { launchApp: { clearState: false } }, APP_READY];
-const route = path => [{ openLink: `billmanager://${path}` }, CONFIRM_OPEN];
+export const route = path => [{ openLink: `billmanager://${path}` }, CONFIRM_OPEN];
 // Each login step is a labelled runFlow so a failure can be attributed to a fixed
 // step name without publishing raw output. Selectors exist in the shipped build 16
 // source (81a9e78): the field Text label precedes the accessible TextInput, and
@@ -94,10 +94,10 @@ export const LOGIN_STEPS = ['launch', 'username', 'password', 'submit', 'post-lo
 const STEP_LABEL = 'qa-login-step-';
 const step = (name, commands) => ({ runFlow: { label: STEP_LABEL + name, commands } });
 const SIGN_IN = { text: '^Sign in$', index: 1, enabled: true };
-export const loginCommands = [
+export const loginFlow = username => [
   step('launch', [{ launchApp: { clearState: true } }, { extendedWaitUntil: { visible: { id: 'auth-login-screen' }, timeout: 60000 } },
     { assertVisible: { text: '^Username$' } }, { assertVisible: { text: '^Password$' } }]),
-  step('username', [{ tapOn: { text: '^Username$', index: 1 } }, { inputText: 'store-review' }]),
+  step('username', [{ tapOn: { text: '^Username$', index: 1 } }, { inputText: username }]),
   step('password', [{ tapOn: { text: '^Password$', index: 1 } }, { inputText: '${MAESTRO_QA_REVIEWER_PASSWORD}' }]),
   // Return submits through onSubmitEditing. If an enabled Sign in button is still shown
   // (Return did not submit), tap it once as a guarded fallback. An enabled button
@@ -107,6 +107,7 @@ export const loginCommands = [
   step('post-login', [{ extendedWaitUntil: { notVisible: { id: 'auth-login-screen' }, timeout: 60000 } }]),
   step('deep-link', [...RELAUNCH_SIGNED_IN, ...route('bills'), SIGNED_IN_BILLS, ...absentAuth]),
 ];
+export const loginCommands = loginFlow('store-review');
 // Each screen starts from a fresh launch of the signed-in app (clearState: false keeps
 // the keychain session) and opens its own link, so no capture depends on a tab-to-tab
 // transition. Run 41676812680 crashed inside iOS 26 UINavigationBar accessibility
