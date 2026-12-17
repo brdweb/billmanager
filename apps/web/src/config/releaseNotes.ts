@@ -50,6 +50,20 @@ export interface ReleaseNote {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '4.14.0',
+    date: '2026-12-17',
+    title: 'Pro through the App Store and Google Play',
+    sections: [
+      { heading: 'New Features', items: [
+        'Pro bought in the iOS app, the Android app or on the website now unlocks Pro everywhere.',
+        'The billing page shows when your subscription is managed in the App Store or Google Play, with a link to manage it there.',
+      ] },
+      { heading: 'Bug Fixes', items: [
+        'The server recovers its database connections after a database restart instead of returning errors.',
+      ] },
+    ],
+  },
+  {
     version: '4.13.9',
     date: '2026-12-08',
     title: 'Passkey fix and security updates',

@@ -10,12 +10,13 @@ A **secure multi-user** web application for tracking recurring expenses and inco
 
 ---
 
-## 🎉 What's New in v4.13.9
+## 🎉 What's New in v4.14.0
 
-This web/server release fixes a server error when adding a passkey to an
-account that already has one, patches a security advisory in a server
-dependency, and updates server and web dependencies. See the
-[v4.13.9 release notes](docs/release-notes/v4.13.9.md).
+This web/server release adds App Store and Google Play subscriptions: Pro
+bought in the iOS app, the Android app or on the website unlocks Pro
+everywhere, and the billing page shows where a subscription is managed. It also
+recovers database connections after a PostgreSQL restart. See the
+[v4.14.0 release notes](docs/release-notes/v4.14.0.md).
 
 ---
 
