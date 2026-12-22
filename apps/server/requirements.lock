@@ -10,7 +10,7 @@ attrs==26.1.0
     # via
     #   app-store-server-library
     #   cattrs
-authlib==1.9.11
+authlib==1.10.0
     # via -r apps/server/requirements.txt
 bandit==1.9.4
     # via -r apps/server/requirements.txt
