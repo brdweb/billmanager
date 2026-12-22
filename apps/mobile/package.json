@@ -11,6 +11,7 @@
     "lodash": "^4.18.1",
     "markdown-it": "^14.1.0",
     "minimatch": "^11.0.5",
+    "plist": "^5.2.2",
     "query-string": "9.5.1",
     "tmp": "^0.2.6",
     "undici": "^7.18.2",
