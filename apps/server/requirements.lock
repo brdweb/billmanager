@@ -173,7 +173,7 @@ pytest==9.2.0
     #   pytest-cov
 pytest-cov==7.1.0
     # via -r apps/server/requirements.txt
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via
     #   -r apps/server/requirements.txt
     #   bandit
