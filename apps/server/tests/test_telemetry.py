@@ -698,7 +698,8 @@ def test_anonymous_saas_report_alerts_once_per_instance(saas_alerts, monkeypatch
     assert headers["Authorization"] == "Bearer tk_test"
     # http.client encodes header values as Latin-1.
     assert all(value.encode("latin-1") for value in headers.values())
-    assert "https://rival.example:8443" in ntfy.call_args.kwargs["data"].decode()
+    lines = ntfy.call_args.kwargs["data"].decode().splitlines()
+    assert lines.count("Server URL: https://rival.example:8443") == 1
 
     monkeypatch.setattr(telemetry_receiver, "_last_unverified_alert", None)
     report(instance_id, "saas", metrics={"users": {"total": 9}})
