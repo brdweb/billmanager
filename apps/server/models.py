@@ -70,6 +70,8 @@ class User(db.Model):
     change_token_expires = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     last_login_at = db.Column(db.DateTime, nullable=True, index=True)
+    # When the account owner was last emailed about removal for inactivity.
+    inactivity_warned_at = db.Column(db.DateTime, nullable=True)
     currency = db.Column(db.String(3), nullable=False, default="USD", server_default="USD")
 
     # SaaS multi-tenancy: track which admin created this user (null for self-registered admins)

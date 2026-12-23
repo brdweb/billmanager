@@ -3,6 +3,7 @@ Background task scheduler for BillManager.
 
 Handles periodic tasks like:
 - Telemetry collection and sending
+- Removing inactive SaaS accounts
 - Future: Auto-payment processing, reminders, etc.
 """
 
@@ -17,6 +18,7 @@ from sqlalchemy import text
 logger = logging.getLogger(__name__)
 
 TELEMETRY_ADVISORY_LOCK_KEY = 1379967101
+INACTIVE_ACCOUNTS_ADVISORY_LOCK_KEY = 1379967102
 
 
 class TaskScheduler:
@@ -68,6 +70,17 @@ class TaskScheduler:
             name='Send telemetry on startup'
         )
 
+        from config import INACTIVE_ACCOUNT_REMOVAL_ENABLED
+
+        if INACTIVE_ACCOUNT_REMOVAL_ENABLED:
+            self.scheduler.add_job(
+                func=self._remove_inactive_accounts,
+                trigger=CronTrigger(hour=3, minute=0, timezone=timezone.utc),
+                id='inactive_accounts_daily',
+                name='Warn and remove inactive accounts',
+                replace_existing=True
+            )
+
         self.scheduler.start()
         self.started = True
         logger.info("Background scheduler started")
@@ -108,8 +121,23 @@ class TaskScheduler:
             except Exception as e:
                 logger.error(f"Failed to send scheduled telemetry: {e}", exc_info=True)
 
-    @contextmanager
+    def _remove_inactive_accounts(self):
+        """Warn and remove inactive SaaS accounts (runs in background thread)."""
+        from services.inactive_accounts import process_inactive_accounts
+
+        with self.app.app_context():
+            try:
+                with self._job_lock(INACTIVE_ACCOUNTS_ADVISORY_LOCK_KEY) as acquired:
+                    if acquired:
+                        process_inactive_accounts()
+            except Exception as e:
+                logger.error(f"Inactive account removal failed: {e}", exc_info=True)
+
     def _telemetry_job_lock(self):
+        return self._job_lock(TELEMETRY_ADVISORY_LOCK_KEY)
+
+    @contextmanager
+    def _job_lock(self, lock_key):
         """Coordinate scheduler workers using the existing PostgreSQL database."""
         from models import db
 
@@ -121,7 +149,7 @@ class TaskScheduler:
             acquired = bool(
                 connection.execute(
                     text('SELECT pg_try_advisory_lock(:lock_key)'),
-                    {'lock_key': TELEMETRY_ADVISORY_LOCK_KEY},
+                    {'lock_key': lock_key},
                 ).scalar()
             )
             try:
@@ -130,7 +158,7 @@ class TaskScheduler:
                 if acquired:
                     connection.execute(
                         text('SELECT pg_advisory_unlock(:lock_key)'),
-                        {'lock_key': TELEMETRY_ADVISORY_LOCK_KEY},
+                        {'lock_key': lock_key},
                     )
 
 

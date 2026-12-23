@@ -2877,15 +2877,37 @@ def jwt_delete_account():
         if confirmation_error:
             return confirmation_error
 
+    try:
+        _erase_account(current_user.id)
+    except AccountErasureError:
+        return jsonify(
+            {
+                "success": False,
+                "error": "Unable to cancel subscription; account was not deleted",
+            }
+        ), 502
+
+    return jsonify({"success": True, "data": {"message": "Account deleted"}})
+
+
+class AccountErasureError(RuntimeError):
+    """External billing could not be stopped, so nothing was erased."""
+
+
+def _lock_account_users(owner_id):
+    """Lock an account owner and every managed user, parents first.
+
+    Returns the users and their depth below the owner, keyed by user ID.
+    """
     # Lock the owner first, then discover and lock every generation of managed
     # users. Locking each parent before querying its children prevents a new
     # descendant from being inserted between discovery and deletion.
-    current_user = db.session.execute(
-        db.select(User).where(User.id == current_user.id).with_for_update()
+    owner = db.session.execute(
+        db.select(User).where(User.id == owner_id).with_for_update()
     ).scalar_one()
-    account_users = [current_user]
-    account_user_depths = {current_user.id: 0}
-    frontier_ids = [current_user.id]
+    account_users = [owner]
+    account_user_depths = {owner.id: 0}
+    frontier_ids = [owner.id]
 
     while frontier_ids:
         children = db.session.execute(
@@ -2903,6 +2925,16 @@ def jwt_delete_account():
             next_frontier.append(child.id)
         frontier_ids = next_frontier
 
+    return account_users, account_user_depths
+
+
+def _erase_account(owner_id):
+    """Cancel external billing, then delete an account and all of its data.
+
+    Commits on success. Raises AccountErasureError, with nothing deleted, when
+    a live subscription cannot be cancelled.
+    """
+    account_users, account_user_depths = _lock_account_users(owner_id)
     account_user_ids = list(account_user_depths)
 
     # Databases belong to the whole managed-user tree, not only the root
@@ -2951,12 +2983,7 @@ def jwt_delete_account():
             )
             if result.get("error"):
                 db.session.rollback()
-                return jsonify(
-                    {
-                        "success": False,
-                        "error": "Unable to cancel subscription; account was not deleted",
-                    }
-                ), 502
+                raise AccountErasureError("Stripe subscription was not cancelled")
 
     # Google Play subscriptions can be stopped by the server; App Store
     # subscriptions cannot, so the app asks iOS subscribers to cancel in
@@ -2983,12 +3010,9 @@ def jwt_delete_account():
                 if failure.code == "not_found":
                     continue
                 db.session.rollback()
-                return jsonify(
-                    {
-                        "success": False,
-                        "error": "Unable to cancel subscription; account was not deleted",
-                    }
-                ), 502
+                raise AccountErasureError(
+                    "Google Play subscription was not cancelled"
+                ) from failure
 
     if account_user_ids:
         StoreSubscription.query.filter(
@@ -3072,8 +3096,6 @@ def jwt_delete_account():
         db.session.delete(user)
 
     db.session.commit()
-
-    return jsonify({"success": True, "data": {"message": "Account deleted"}})
 
 
 @api_v2_bp.route("/bills", methods=["GET"])
