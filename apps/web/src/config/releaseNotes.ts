@@ -50,6 +50,16 @@ export interface ReleaseNote {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '4.15.0',
+    date: '2026-12-23',
+    title: 'Inactive account policy for BillManager Cloud',
+    sections: [
+      { heading: 'Improvements', items: [
+        'BillManager Cloud will remove accounts that nobody uses for 180 days. The account owner gets an email at least 30 days before, and signing in keeps the account. Accounts with Pro and self-hosted servers are not affected.',
+      ] },
+    ],
+  },
+  {
     version: '4.14.0',
     date: '2026-12-17',
     title: 'Pro through the App Store and Google Play',
