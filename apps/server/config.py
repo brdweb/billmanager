@@ -172,6 +172,16 @@ ENABLE_REGISTRATION = (
     == "true"
 )
 
+# Inactive account removal (SaaS only). The periods are published in the
+# privacy policy and terms, so they are constants rather than settings. Off by
+# default: turn it on only after the published policy describes it.
+INACTIVE_ACCOUNT_DAYS = 180
+INACTIVE_ACCOUNT_NOTICE_DAYS = 30
+INACTIVE_ACCOUNT_REMOVAL_ENABLED = (
+    is_saas()
+    and os.environ.get("INACTIVE_ACCOUNT_REMOVAL_ENABLED", "false").lower() == "true"
+)
+
 # Email: enabled when any supported outbound provider is fully configured
 EMAIL_CONFIG = get_email_config(os.environ)
 EMAIL_PROVIDER = EMAIL_CONFIG.provider

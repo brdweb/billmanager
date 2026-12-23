@@ -1142,6 +1142,16 @@ def migrate_20261216_01_create_store_subscriptions(db):
     db.session.commit()
 
 
+def migrate_20261223_01_add_user_inactivity_warned_at(db):
+    """Record when an account owner was warned about removal for inactivity."""
+    columns = {column['name'] for column in inspect(db.engine).get_columns('users')}
+    if 'inactivity_warned_at' not in columns:
+        db.session.execute(text(
+            'ALTER TABLE users ADD COLUMN inactivity_warned_at TIMESTAMP'
+        ))
+    db.session.commit()
+
+
 # List of all migrations in order
 # Format: (version, description, function)
 MIGRATIONS = [
@@ -1179,6 +1189,7 @@ MIGRATIONS = [
     ('20260815_01', 'Store OAuth transactions server-side', migrate_20260815_01_expand_oauth_state_transactions),
     ('20260907_01', 'Add Stripe webhook idempotency and ordering', migrate_20260907_01_stripe_webhook_reliability),
     ('20261216_01', 'Create store subscriptions and store account tokens', migrate_20261216_01_create_store_subscriptions),
+    ('20261223_01', 'Track inactivity removal warnings', migrate_20261223_01_add_user_inactivity_warned_at),
 ]
 
 

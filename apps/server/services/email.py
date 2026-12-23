@@ -257,6 +257,28 @@ def send_welcome_email(email: str, username: str) -> bool:
     return send_email(email, "Welcome to BillManager!", html)
 
 
+def send_inactivity_warning_email(email: str, username: str, removal_date: str) -> bool:
+    """Warn an account owner that an inactive account will be deleted"""
+    login_url = f"{APP_URL}/login"
+
+    content = f"""
+        <p>Hi {escape(username, quote=True)},</p>
+        <p>Nobody has used your BillManager account for several months. We delete accounts that go unused for 180 days.</p>
+        <div class="warning">
+            <strong>Your account is scheduled for deletion on {removal_date}.</strong>
+            This permanently removes your bills, payment history, Bill Groups, and any users you manage. It cannot be undone.
+        </div>
+        <p>To keep your account, sign in before that date. You don't need to do anything else.</p>
+        <p style="text-align: center;">
+            <a href="{login_url}" class="button">Sign In to Keep My Account</a>
+        </p>
+        <p style="color: #64748b;">If you no longer need BillManager, you can ignore this email.</p>
+    """
+
+    html = get_email_template(content, "Your Account Will Be Deleted")
+    return send_email(email, f"Your BillManager account will be deleted on {removal_date}", html)
+
+
 def send_2fa_code_email(email: str, code: str, username: str) -> bool:
     """Send a 2FA verification code via email"""
     content = f"""

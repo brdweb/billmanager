@@ -314,6 +314,7 @@ postgresql://USERNAME:$PASSWORD@HOST:PORT/DATABASE
 | `MAX_SYNC_ITEMS_PER_COLLECTION` | Maximum items accepted in each sync collection | `500` |
 | `MAX_PUSH_DEVICES_PER_USER` | Maximum registered push devices per user | `10` |
 | `INSTANCE_OPERATOR_USER_IDS` | SaaS user IDs allowed to run instance-wide operations | unset |
+| `INACTIVE_ACCOUNT_REMOVAL_ENABLED` | SaaS only: delete accounts unused for 180 days, after a 30-day email warning | `false` |
 
 #### Currency and Language
 
