@@ -10,13 +10,13 @@ A **secure multi-user** web application for tracking recurring expenses and inco
 
 ---
 
-## 🎉 What's New in v4.14.0
+## 🎉 What's New in v4.15.0
 
-This web/server release adds App Store and Google Play subscriptions: Pro
-bought in the iOS app, the Android app or on the website unlocks Pro
-everywhere, and the billing page shows where a subscription is managed. It also
-recovers database connections after a PostgreSQL restart. See the
-[v4.14.0 release notes](docs/release-notes/v4.14.0.md).
+This web/server release adds a policy for the hosted service: accounts unused
+for 180 days are removed after an email warning. Self-hosted installations are
+not affected. It also repairs the telemetry receiver's alert for new SaaS-mode
+installations and updates dependencies. See the
+[v4.15.0 release notes](docs/release-notes/v4.15.0.md).
 
 ---
 

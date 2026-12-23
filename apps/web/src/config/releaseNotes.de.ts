@@ -2,6 +2,16 @@ import type { ReleaseNote } from './releaseNotes';
 
 export const germanReleaseNotes: ReleaseNote[] = [
   {
+    version: '4.15.0',
+    date: '2026-12-23',
+    title: 'Richtlinie für inaktive Konten in BillManager Cloud',
+    sections: [
+      { heading: 'Verbesserungen', items: [
+        'BillManager Cloud entfernt künftig Konten, die 180 Tage lang niemand nutzt. Der Kontoinhaber erhält mindestens 30 Tage vorher eine E-Mail, und eine Anmeldung erhält das Konto. Konten mit Pro und selbst gehostete Server sind nicht betroffen.',
+      ] },
+    ],
+  },
+  {
     version: '4.14.0',
     date: '2026-12-17',
     title: 'Pro über den App Store und Google Play',
