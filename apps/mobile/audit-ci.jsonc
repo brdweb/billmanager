@@ -6,6 +6,12 @@
     // zod ^3.25.76 and no patched zod 3 release exists. A zod 3 copy used
     // only by Expo build tooling (@expo/cli), not bundled into the app.
     // Remove when Expo ships a fixed version.
-    "GHSA-mrhx-c7xc-m3w5"
+    "GHSA-mrhx-c7xc-m3w5",
+    // domutils 3.2.2 (react-native-svg > css-select > domutils); css-select 5
+    // needs domutils ^3 and only domutils 4.1 is patched. Used solely by
+    // react-native-svg/css, which the app does not import.
+    // Remove when react-native-svg moves to a patched css-select.
+    "GHSA-42h4-gpjh-8xhf",
+    "GHSA-67qx-9g9r-35qr"
   ]
 }
