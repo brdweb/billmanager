@@ -17,6 +17,7 @@ import secrets
 import threading
 import requests
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 from flask import Blueprint, request, jsonify
 from sqlalchemy import desc
 
@@ -57,6 +58,31 @@ _rate_limit_lock = threading.Lock()
 _last_bucket_cleanup = 0.0
 _retention_lock = threading.Lock()
 _last_retention_cleanup = 0.0
+
+# Anyone can post telemetry, so reports of new SaaS installations are unproven
+# and must not be able to flood the operator.
+UNVERIFIED_SAAS_ALERT_INTERVAL_SECONDS = 3600
+_unverified_alert_lock = threading.Lock()
+_last_unverified_alert = None
+
+
+def _clean_server_url(value):
+    """Reduce a reported URL to scheme, host and port, or None if invalid."""
+    if not isinstance(value, str) or len(value) > 255:
+        return None
+    try:
+        parts = urlsplit(value.strip())
+        port = parts.port
+    except ValueError:
+        return None
+    host = parts.hostname
+    if (
+        parts.scheme not in {'http', 'https'}
+        or not host
+        or not all(c.isascii() and (c.isalnum() or c in '.-') for c in host)
+    ):
+        return None
+    return f'{parts.scheme}://{host}' + (f':{port}' if port else '')
 
 
 def _rate_limit(bucket_key: str, limit_per_minute: int) -> bool:
@@ -288,8 +314,17 @@ def receive_telemetry():
         existing = TelemetrySubmission.query.filter_by(instance_id=instance_id).first()
         is_new_instance = existing is None
 
-        # Check if this is a new SaaS deployment (alert-worthy)
-        is_new_saas = is_new_instance and deployment_mode == 'saas' and _is_admin_jwt()
+        # Alert on the first SaaS report, including from an instance that
+        # reported another mode before.
+        is_new_saas = deployment_mode == 'saas' and not TelemetrySubmission.query.filter_by(
+            instance_id=instance_id, deployment_mode='saas'
+        ).first()
+        # Self-hosted reports stay anonymous: old versions send a URL in every
+        # mode, so drop it unless this is a SaaS report.
+        server_url = (
+            _clean_server_url(data.get('server_url'))
+            if deployment_mode == 'saas' else None
+        )
 
         # Don't alert for your own production instance
         production_instance_id = os.environ.get('PRODUCTION_INSTANCE_ID')
@@ -304,6 +339,7 @@ def receive_telemetry():
             installation_date=installation_date,
             metrics_json=metrics_json,
             platform_json=platform_json,
+            server_url=server_url,
             received_at=datetime.now(timezone.utc)
         )
 
@@ -315,7 +351,10 @@ def receive_telemetry():
 
         # Send alert for new SaaS deployments
         if is_new_saas:
-            _send_saas_deployment_alert(instance_id, data)
+            if _is_admin_jwt():
+                _send_saas_deployment_alert(instance_id, data)
+            else:
+                _send_unverified_saas_alert(instance_id, version, server_url)
 
         return jsonify({
             'success': True,
@@ -333,10 +372,66 @@ def receive_telemetry():
         return jsonify({'error': 'Failed to process telemetry'}), 500
 
 
-def _send_saas_deployment_alert(instance_id: str, data: dict):
-    """Send alert when new SaaS deployment is detected."""
-    ntfy_url = os.environ.get('NTFY_ALERT_URL', 'https://ntfy.brdweb.com/billmanager-alerts')
+def _post_alert(title: str, message: str, priority: str) -> None:
+    """Post an operator notification to ntfy, when a topic is configured."""
+    ntfy_url = os.environ.get('NTFY_ALERT_URL')
+    if not ntfy_url:
+        logger.warning("NTFY_ALERT_URL is not set; alert not sent: %s", title)
+        return
+    # Header values must be Latin-1, so the title cannot contain emoji. ntfy
+    # shows the tags as emoji instead.
+    headers = {'Title': title, 'Priority': priority, 'Tags': 'warning'}
+    token = os.environ.get('NTFY_ALERT_TOKEN')
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
 
+    response = requests.post(
+        ntfy_url, data=message.encode('utf-8'), headers=headers, timeout=5
+    )
+    if response.status_code == 200:
+        logger.info("Alert sent: %s", title)
+    else:
+        logger.warning("Failed to send alert: HTTP %s", response.status_code)
+
+
+def _send_unverified_saas_alert(
+    instance_id: str, version: str, server_url: str | None
+) -> None:
+    """Report a new SaaS installation from unauthenticated telemetry.
+
+    Sends only validated fields, at most once per interval. Every report is
+    stored, so ones that are not alerted still appear in the dashboard.
+    """
+    global _last_unverified_alert
+
+    now = time.monotonic()
+    with _unverified_alert_lock:
+        if (
+            _last_unverified_alert is not None
+            and now - _last_unverified_alert < UNVERIFIED_SAAS_ALERT_INTERVAL_SECONDS
+        ):
+            logger.info("SaaS deployment alert suppressed for %s", instance_id)
+            return
+        _last_unverified_alert = now
+
+    safe_version = ''.join(c for c in version if c.isascii() and (c.isalnum() or c in '.-+'))
+    try:
+        _post_alert(
+            'BillManager SaaS mode reported',
+            "An installation reported SaaS mode for the first time. "
+            "Telemetry is not authenticated, so this may be a test or a fake.\n\n"
+            f"Server URL: {server_url or 'not reported'}\n"
+            f"Version: {safe_version or 'unknown'}\n"
+            f"Instance ID: {instance_id}\n\n"
+            "Others within the hour are not alerted; check the admin dashboard.",
+            'default',
+        )
+    except Exception as e:
+        logger.error("Failed to send SaaS deployment alert: %s", e)
+
+
+def _send_saas_deployment_alert(instance_id: str, data: dict):
+    """Send alert when an authenticated operator reports a new SaaS deployment."""
     try:
         metrics = data.get('metrics', {})
         platform = data.get('platform', {})
@@ -362,21 +457,7 @@ def _send_saas_deployment_alert(instance_id: str, data: dict):
             f"- Database: {platform.get('database', 'unknown')}"
         )
 
-        response = requests.post(
-            ntfy_url,
-            data=message.encode('utf-8'),
-            headers={
-                'Title': '🚨 New SaaS Deployment',
-                'Priority': 'high',
-                'Tags': 'warning,rocket',
-            },
-            timeout=5
-        )
-
-        if response.status_code == 200:
-            logger.info(f"Alert sent for new SaaS deployment: {instance_id}")
-        else:
-            logger.warning(f"Failed to send alert: {response.status_code}")
+        _post_alert('New SaaS Deployment', message, 'high')
 
     except Exception as e:
         logger.error(f"Failed to send SaaS deployment alert: {e}")
@@ -460,6 +541,7 @@ class TelemetrySubmission(db.Model):
     installation_date = db.Column(db.String(50), nullable=True)
     metrics_json = db.Column(db.Text, nullable=True)
     platform_json = db.Column(db.Text, nullable=True)
+    server_url = db.Column(db.String(255), nullable=True)
     received_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
 
     __table_args__ = (
