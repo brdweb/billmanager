@@ -902,6 +902,7 @@ class TelemetrySubmission(db.Model):
     installation_date = db.Column(db.String(50), nullable=True)
     metrics_json = db.Column(db.Text, nullable=True)
     platform_json = db.Column(db.Text, nullable=True)
+    server_url = db.Column(db.String(255), nullable=True)  # SaaS mode only
     received_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
 
     __table_args__ = (

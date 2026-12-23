@@ -655,3 +655,104 @@ def test_scheduler_skips_send_when_another_worker_holds_lock(monkeypatch):
     scheduler._send_telemetry()
 
     send.assert_not_called()
+
+
+@pytest.fixture
+def saas_alerts(app, db_session, monkeypatch):
+    """Capture ntfy requests and return a helper that posts telemetry."""
+    monkeypatch.setattr(telemetry_receiver, "TELEMETRY_INGEST_REQUIRE_AUTH", False)
+    monkeypatch.setattr(telemetry_receiver, "_last_unverified_alert", None)
+    monkeypatch.setenv("NTFY_ALERT_URL", "https://ntfy.invalid/topic")
+    monkeypatch.setenv("NTFY_ALERT_TOKEN", "tk_test")
+    monkeypatch.delenv("PRODUCTION_INSTANCE_ID", raising=False)
+    telemetry_receiver._request_buckets.clear()
+    ntfy = Mock(return_value=Mock(status_code=200))
+    monkeypatch.setattr(telemetry_receiver.requests, "post", ntfy)
+
+    def report(instance_id, mode, **extra):
+        payload = {
+            "instance_id": instance_id, "version": "4.3.1",
+            "deployment_mode": mode, **extra,
+        }
+        with app.test_request_context("/api/telemetry", method="POST", json=payload):
+            assert _response_status(telemetry_receiver.receive_telemetry())[1] == 200
+        return TelemetrySubmission.query.filter_by(
+            instance_id=instance_id
+        ).order_by(TelemetrySubmission.id.desc()).first()
+
+    return ntfy, report
+
+
+def test_anonymous_saas_report_alerts_once_per_instance(saas_alerts, monkeypatch):
+    ntfy, report = saas_alerts
+    instance_id = str(uuid.uuid4())
+
+    report(instance_id, "self-hosted")
+    ntfy.assert_not_called()
+
+    # An instance that switches to SaaS mode is new as a SaaS installation.
+    row = report(instance_id, "saas", server_url="https://rival.example:8443/x?y=1")
+    assert row.server_url == "https://rival.example:8443"
+    ntfy.assert_called_once()
+    headers = ntfy.call_args.kwargs["headers"]
+    assert headers["Authorization"] == "Bearer tk_test"
+    # http.client encodes header values as Latin-1.
+    assert all(value.encode("latin-1") for value in headers.values())
+    assert "https://rival.example:8443" in ntfy.call_args.kwargs["data"].decode()
+
+    monkeypatch.setattr(telemetry_receiver, "_last_unverified_alert", None)
+    report(instance_id, "saas", metrics={"users": {"total": 9}})
+    ntfy.assert_called_once()
+
+
+def test_anonymous_saas_alerts_are_throttled_but_stored(saas_alerts):
+    ntfy, report = saas_alerts
+
+    assert report(str(uuid.uuid4()), "saas") is not None
+    assert report(str(uuid.uuid4()), "saas") is not None
+    ntfy.assert_called_once()
+
+
+def test_anonymous_alert_carries_no_free_text(saas_alerts):
+    ntfy, report = saas_alerts
+
+    row = report(
+        str(uuid.uuid4()), "saas",
+        version="1\nClick evil!", server_url="javascript:alert(1)",
+        metrics={"users": {"total": "evil"}}, server_ip="evil",
+    )
+    message = ntfy.call_args.kwargs["data"].decode()
+    assert row.server_url is None
+    assert "Version: 1Clickevil\n" in message
+    assert "not reported" in message
+    assert "evil!" not in message and "javascript" not in message
+
+
+def test_no_alert_is_sent_without_a_configured_topic(saas_alerts, monkeypatch):
+    ntfy, report = saas_alerts
+    monkeypatch.delenv("NTFY_ALERT_URL")
+
+    assert report(str(uuid.uuid4()), "saas") is not None
+    ntfy.assert_not_called()
+
+
+def test_self_hosted_server_url_is_discarded(saas_alerts):
+    _, report = saas_alerts
+
+    row = report(str(uuid.uuid4()), "self-hosted", server_url="https://home.example")
+    assert row.server_url is None
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("https://Bills.Example.com/", "https://bills.example.com"),
+    ("http://10.0.0.5:5000", "http://10.0.0.5:5000"),
+    ("https://user:secret@host.example/path", "https://host.example"),
+    ("https://host.example:99999", None),
+    ("https://ho st.example", None),
+    ("https://" + "a" * 300, None),
+    ("host.example", None),
+    (None, None),
+    (5, None),
+])
+def test_server_url_is_reduced_to_scheme_host_and_port(value, expected):
+    assert telemetry_receiver._clean_server_url(value) == expected

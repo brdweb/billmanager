@@ -34,7 +34,7 @@ BillManager includes an **optional** anonymous telemetry system to help improve 
 - **Subscription Tiers**: Distribution of free/basic/plus users
 - **Billing Intervals**: Monthly vs annual preference
 - **Subscription Statuses**: Aggregate status distribution
-- **Deployment Identification**: Configured server URL and public server IP, used only to alert the operator about a newly detected SaaS deployment
+- **Deployment Identification**: Configured server URL and public server IP, used only to detect third-party SaaS deployments. The receiver stores the URL (scheme, host and port) with the submission for `TELEMETRY_SUBMISSION_RETENTION_DAYS`; it does not store the IP. A URL sent in any other mode is discarded
 
 ## Configuration
 
@@ -98,7 +98,16 @@ TELEMETRY_API_KEY=change-this-to-a-long-random-string
 TELEMETRY_RATE_LIMIT_MAX_BUCKETS=10000
 TELEMETRY_DEDUPE_MINUTES=10
 TELEMETRY_SUBMISSION_RETENTION_DAYS=400
+
+# Optional: ntfy topic and token for alerts about new SaaS-mode installations
+NTFY_ALERT_URL=https://ntfy.example.com/billmanager-alerts
+NTFY_ALERT_TOKEN=change-this-to-a-write-only-token
 ```
+
+An installation triggers an alert the first time it reports SaaS mode, even if
+it reported another mode before. Anonymous reports are unproven, so these alerts
+are marked as such, contain only validated fields, and are limited to one an
+hour. Every report is stored either way.
 
 If an enabled receiver answers a sender with HTTP 503 and
 `Telemetry receiver authentication is not configured`, check the ingestion

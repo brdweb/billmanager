@@ -1142,6 +1142,19 @@ def migrate_20261216_01_create_store_subscriptions(db):
     db.session.commit()
 
 
+def migrate_20261223_02_add_telemetry_server_url(db):
+    """Keep the server URL that SaaS-mode installations report."""
+    columns = {
+        column['name']
+        for column in inspect(db.engine).get_columns('telemetry_submissions')
+    }
+    if 'server_url' not in columns:
+        db.session.execute(text(
+            'ALTER TABLE telemetry_submissions ADD COLUMN server_url VARCHAR(255)'
+        ))
+    db.session.commit()
+
+
 # List of all migrations in order
 # Format: (version, description, function)
 MIGRATIONS = [
@@ -1179,6 +1192,7 @@ MIGRATIONS = [
     ('20260815_01', 'Store OAuth transactions server-side', migrate_20260815_01_expand_oauth_state_transactions),
     ('20260907_01', 'Add Stripe webhook idempotency and ordering', migrate_20260907_01_stripe_webhook_reliability),
     ('20261216_01', 'Create store subscriptions and store account tokens', migrate_20261216_01_create_store_subscriptions),
+    ('20261223_02', 'Store the server URL of SaaS telemetry', migrate_20261223_02_add_telemetry_server_url),
 ]
 
 
