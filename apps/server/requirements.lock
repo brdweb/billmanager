@@ -2,7 +2,7 @@ alembic==1.20.0
     # via flask-migrate
 app-store-server-library==3.1.2
     # via -r apps/server/requirements.txt
-apscheduler==3.11.3
+apscheduler==3.11.4
     # via -r apps/server/requirements.txt
 asn1==3.2.0
     # via app-store-server-library
@@ -137,9 +137,9 @@ pluggy==1.6.0
     # via
     #   pytest
     #   pytest-cov
-psycopg==3.3.10
+psycopg==3.3.11
     # via -r apps/server/requirements.txt
-psycopg-binary==3.3.10
+psycopg-binary==3.3.11
     # via psycopg
 py-serializable==2.1.0
     # via cyclonedx-python-lib
@@ -187,7 +187,7 @@ requests==2.34.2
     #   resend
     #   responses
     #   stripe
-resend==2.59.0
+resend==2.61.2
     # via -r apps/server/requirements.txt
 responses==0.26.3
     # via -r apps/server/requirements.txt
@@ -227,7 +227,7 @@ urllib3==2.8.0
     #   requests
     #   responses
     #   sentry-sdk
-webauthn==3.0.1
+webauthn==3.1.0
     # via -r apps/server/requirements.txt
 werkzeug==3.1.9
     # via

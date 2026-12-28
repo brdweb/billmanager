@@ -13,17 +13,17 @@ gunicorn==27.0.1
 sentry-sdk[flask]==3.1.0
 flask-sqlalchemy==3.1.1
 greenlet==3.5.6
-psycopg[binary]>=3.3.10
+psycopg[binary]>=3.3.11
 flask-migrate==4.1.0
 PyJWT==2.15.1
-resend==2.59.0
+resend==2.61.2
 stripe==17.2.0
 app-store-server-library==3.1.2
 google-auth==2.63.7
-APScheduler==3.11.3
+APScheduler==3.11.4
 requests>=2.34.2
 authlib>=1.10.0
-webauthn>=3.0.1
+webauthn>=3.1.0
 PyYAML>=6.0.5
 
 # Testing
